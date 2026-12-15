@@ -9,9 +9,7 @@ class Settings(BaseSettings):
     Values are loaded from environment variables and .env file.
     """
 
-    model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore"
-    )
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     # App
     app_name: str = "AI Agent Blueprint"
@@ -25,7 +23,7 @@ class Settings(BaseSettings):
 
     # Auth
     auth_provider: str = "dev"  # "dev" or "google"
-    jwt_secret_key: str = "change-me-in-production"
+    jwt_secret_key: str = "change-me-in-production"  # noqa: S105 - placeholder for local development
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60 * 24  # 24 hours
 

@@ -26,13 +26,9 @@ kubectl apply -f k8s/namespace.yml
 
 ### 2. Configure secrets
 
-Edit `k8s/secrets.yml` with your base64-encoded values:
+Replace every `REPLACE_ME` in `k8s/secrets.yml` with your values, in plain text, then apply:
 
 ```bash
-# Encode a value
-echo -n "my-secret-value" | base64
-
-# Apply secrets
 kubectl apply -f k8s/secrets.yml
 ```
 

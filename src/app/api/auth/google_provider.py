@@ -13,19 +13,6 @@ class GoogleOAuthProvider:
     to activate. Direct login is not supported; use the OAuth redirect flow.
     """
 
-    async def authenticate(
-        self, email: str, password: str, session: AsyncSession
-    ) -> User:
+    async def authenticate(self, email: str, password: str, session: AsyncSession) -> User:
         """Not supported for Google OAuth — use the redirect flow instead."""
-        raise AuthenticationError(
-            "Google OAuth requires redirect flow, not direct login"
-        )
-
-    async def handle_callback(self, code: str, session: AsyncSession) -> User:
-        """Handle the OAuth callback by exchanging the code for user info.
-
-        TODO: Implement when activating Google OAuth.
-        """
-        raise NotImplementedError(
-            "Set AUTH_PROVIDER=google and configure Google credentials"
-        )
+        raise AuthenticationError("Google OAuth requires redirect flow, not direct login")

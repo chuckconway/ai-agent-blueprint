@@ -1,12 +1,15 @@
 """Chat API routes for agent interactions."""
 
-from fastapi import APIRouter, Depends
+from typing import Any
+
+from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.agent.facade import Agent
 from app.agent.streaming import sse_stream
 from app.api.core.schemas import ApiResponse
-from app.api.middleware.auth import UserContext, get_current_user
+from app.api.middleware.auth import CurrentUser
 from app.core.config import get_settings
 
 router = APIRouter()
@@ -19,6 +22,13 @@ class ChatRequest(BaseModel):
     conversation_id: str | None = None
 
 
+class ChatReply(BaseModel):
+    """A complete agent reply."""
+
+    message: str
+    tool_calls: list[dict[str, Any]]
+
+
 def get_agent() -> Agent:
     """Create an Agent instance from current settings."""
     return Agent(get_settings())
@@ -27,8 +37,8 @@ def get_agent() -> Agent:
 @router.post("/")
 async def chat(
     request: ChatRequest,
-    user: UserContext = Depends(get_current_user),
-) -> ApiResponse:
+    user: CurrentUser,
+) -> ApiResponse[ChatReply]:
     """Send a message and get a complete response.
 
     Args:
@@ -44,16 +54,14 @@ async def chat(
         user_context=user,
         conversation_id=request.conversation_id,
     )
-    return ApiResponse(
-        data={"message": response.message, "tool_calls": response.tool_calls}
-    )
+    return ApiResponse(data=ChatReply(message=response.message, tool_calls=response.tool_calls))
 
 
 @router.post("/stream")
 async def chat_stream(
     request: ChatRequest,
-    user: UserContext = Depends(get_current_user),
-):
+    user: CurrentUser,
+) -> StreamingResponse:
     """Stream a response via Server-Sent Events.
 
     Args:

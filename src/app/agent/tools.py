@@ -1,8 +1,9 @@
 """Tool decorator and registry for the agent layer."""
 
 import inspect
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 
 @dataclass
@@ -75,11 +76,7 @@ class ToolRegistry:
                         "parameters": {
                             "type": "object",
                             "properties": tool_def.parameters,
-                            "required": [
-                                k
-                                for k, v in tool_def.parameters.items()
-                                if not v.get("optional", False)
-                            ],
+                            "required": [k for k, v in tool_def.parameters.items() if not v.get("optional", False)],
                         },
                     },
                 }

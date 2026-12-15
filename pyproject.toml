@@ -18,15 +18,13 @@ dependencies = [
     "alembic>=1.14.0",
     "pydantic>=2.10.0",
     "pydantic-settings>=2.7.0",
-    "python-jose[cryptography]>=3.3.0",
-    "passlib[bcrypt]>=1.7.4",
+    "pyjwt>=2.10.0",
     "saq>=0.22.0",
     "redis>=5.2.0",
     "agno==3.1.4", # exact pin: streaming behavior changes between releases, upgrade deliberately
     "anthropic>=0.42.0",
     "openai>=1.60.0",
     "google-genai>=1.5.0",
-    "httpx>=0.28.0",
     "structlog>=24.4.0",
 ]
 
@@ -42,7 +40,8 @@ dev = [
     "vulture>=2.14",
     "deptry>=0.21.0",
     "factory-boy>=3.3.0",
-    "pre-commit>=4.0.0",
+    "pip-audit>=2.9.0",
+    "httpx>=0.28.0",
 ]
 
 [tool.setuptools.dynamic]
@@ -66,10 +65,6 @@ ignore = [
     "D104",   # Missing docstring in public package
     "D106",   # Missing docstring in public nested class
     "D107",   # Missing docstring in __init__
-    "D203",   # 1 blank line before class docstring (conflicts with D211)
-    "D213",   # Multi-line docstring summary on second line (conflicts with D212)
-    "ANN101", # Missing type annotation for self
-    "ANN102", # Missing type annotation for cls
     "ANN401", # Dynamically typed expressions (typing.Any) disallowed
     "S101",   # Use of assert detected (needed in tests)
 ]
@@ -77,6 +72,9 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["S101", "ANN", "D"]
 "migrations/**/*.py" = ["E501", "ANN"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -101,6 +99,7 @@ exclude = ["migrations/", "scripts/", "tests/"]
 # ---------------------------------------------------------------------------
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 markers = [
     "unit: Unit tests (fast, no external dependencies)",
@@ -119,7 +118,7 @@ root_packages = ["app"]
 name = "Core independence"
 type = "forbidden"
 source_modules = ["app.core"]
-forbidden_modules = ["app.api", "app.agent"]
+forbidden_modules = ["app.api", "app.agent", "app.worker"]
 
 [[tool.importlinter.contracts]]
 name = "Agent independence"
@@ -136,11 +135,9 @@ forbidden_modules = ["app.api"]
 # ---------------------------------------------------------------------------
 # Deptry
 # ---------------------------------------------------------------------------
-[tool.deptry]
-ignore = ["DEP002"]
-
-[tool.deptry.per_rule]
-DEP002 = { ignore = ["asyncpg", "uvicorn"] }
+[tool.deptry.per_rule_ignores]
+# Never imported by src/: command-line tools, drivers loaded by URL, and the provider SDKs Agno loads.
+DEP002 = ["alembic", "asyncpg", "redis", "uvicorn", "anthropic", "openai", "google-genai"]
 
 # ---------------------------------------------------------------------------
 # Vulture
@@ -148,3 +145,4 @@ DEP002 = { ignore = ["asyncpg", "uvicorn"] }
 [tool.vulture]
 min_confidence = 80
 exclude = ["tests/", "migrations/"]
+ignore_names = ["exc_val", "exc_tb", "ctx"] # required by the context manager protocol and SAQ

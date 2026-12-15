@@ -1,13 +1,13 @@
 """Main Agent facade that orchestrates tools, interceptors, and LLM adapter."""
 
-from typing import AsyncIterator
+from collections.abc import AsyncIterator
 
 from app.agent.adapters.loader import load_adapter
 from app.agent.interceptors import AgentRequest, AgentResponse, InterceptorPipeline
 from app.agent.streaming import StreamEvent
 from app.agent.tools import ToolRegistry, registry
-from app.api.middleware.auth import UserContext
 from app.core.config import Settings
+from app.core.identity import UserContext
 
 
 class Agent:
@@ -57,9 +57,7 @@ class Agent:
         request = await self.interceptors.process_request(request)
 
         messages = [{"role": "user", "content": request.message}]
-        tools = (
-            self.tool_registry.to_schema() if self.tool_registry.list_tools() else None
-        )
+        tools = self.tool_registry.to_schema() if self.tool_registry.list_tools() else None
 
         result = await self._adapter.invoke(messages, tools)
         response = AgentResponse(message=result.get("content", ""))
@@ -90,11 +88,7 @@ class Agent:
         request = await self.interceptors.process_request(request)
 
         messages = [{"role": "user", "content": request.message}]
-        tools = (
-            self.tool_registry.to_schema() if self.tool_registry.list_tools() else None
-        )
+        tools = self.tool_registry.to_schema() if self.tool_registry.list_tools() else None
 
         async for chunk in self._adapter.stream(messages, tools):
-            yield StreamEvent(
-                event="text_delta", data={"content": chunk.get("content", "")}
-            )
+            yield StreamEvent(event="text_delta", data={"content": chunk.get("content", "")})
