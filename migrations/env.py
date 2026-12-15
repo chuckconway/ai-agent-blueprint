@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 load_dotenv()
 
+import app.core.models  # noqa: E402, F401 - side effect: registers all models on Base.metadata
 from app.core.database.base import Base  # noqa: E402 - must load dotenv first
 
 config = context.config

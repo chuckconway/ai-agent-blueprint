@@ -2,7 +2,6 @@
 
 from typing import Any
 
-import redis.asyncio as aioredis
 from saq import Queue
 
 from app.core.config import get_settings
@@ -16,12 +15,11 @@ async def get_queue() -> Queue:
     global _queue  # noqa: PLW0603 - module-level singleton by design
     if _queue is None:
         settings = get_settings()
-        r = aioredis.from_url(settings.redis_url)
-        _queue = Queue(r, name=QUEUE_NAME)
+        _queue = Queue.from_url(settings.redis_url, name=QUEUE_NAME)
     return _queue
 
 
-async def enqueue(task_name: str, *, timeout: int, **kwargs: Any) -> str:
+async def enqueue(task_name: str, *, timeout: int, **kwargs: Any) -> str | None:
     """Enqueue a task by name.
 
     IMPORTANT: Always specify timeout explicitly. SAQ defaults to 10 seconds
@@ -34,8 +32,8 @@ async def enqueue(task_name: str, *, timeout: int, **kwargs: Any) -> str:
         **kwargs: Arguments passed to the task function
 
     Returns:
-        Job ID
+        Job ID, or None if SAQ dropped the job because one with the same key is already queued
     """
     queue = await get_queue()
     job = await queue.enqueue(task_name, timeout=timeout, **kwargs)
-    return job.id
+    return job.id if job else None

@@ -1,0 +1,5 @@
+"""ORM models. Import every model here: Alembic only sees models this package imports."""
+
+from app.core.models.user import User
+
+__all__ = ["User"]
