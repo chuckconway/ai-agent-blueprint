@@ -185,6 +185,14 @@ async def search_documents(query: str, limit: int = 10) -> list[dict]:
 - **`effect` decides whether the tool may run unasked.** Anything that can't be undone or that leaves the system (a hard delete, a sent message, a payment) is `IRREVERSIBLE`. These are withheld from the model until confirmation exists.
 - Raise a domain exception for a problem the model should explain to the user. Any other exception is logged, and the model only hears that the tool failed.
 
+### Conversations
+
+`app.core.services.conversations` stores every turn. Use it instead of writing messages directly.
+
+- **A turn is two transactions with the model call between them**: `start_turn`, then `finish_turn`. Never hold a database session while the model runs.
+- **Check the request before streaming starts.** An error raised inside a stream can't change the HTTP status, so anything that should be a 404 or 409 belongs in `start_turn`.
+- **The client never sends history**, only a conversation ID and one message.
+
 ## SAQ Task Queue
 
 **SAQ (Simple Async Queue)** is the task queue for all background work. It uses Redis as its backend.
@@ -382,6 +390,7 @@ uv run python scripts/ci_check_local.py --list
 - Target >=80% coverage; add regression tests for every bug fix
 - **Markers**: `@pytest.mark.unit`, `@pytest.mark.integration`, `@pytest.mark.e2e`, `@pytest.mark.slow`
 - CI runs `pytest -m "not integration"` by default
+- **Integration tests** (`tests/integration/`) need a migrated database. `python3 scripts/smoke_test.py` provides one and runs them, locally and in CI
 - **Don't test what the type system guarantees**: Never write tests that merely verify type enforcement. Focus on runtime behavior, business logic, edge cases, and integration boundaries.
 
 ## Compound Learning

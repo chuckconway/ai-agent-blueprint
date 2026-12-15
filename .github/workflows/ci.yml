@@ -49,8 +49,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "latest"
+      - run: uv sync --frozen
       - run: cp env.example .env
-      - name: Smoke test (build image, log in, stream a reply, run a job)
+      - name: Smoke test (build image, log in, chat, run a job, test against the database)
         run: python3 scripts/smoke_test.py
 
   # ──────────────────────────────────────────────

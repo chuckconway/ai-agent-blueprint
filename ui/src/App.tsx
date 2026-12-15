@@ -8,13 +8,16 @@ export function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route
-        path="/"
         element={
           <AuthGuard>
             <ChatPage />
           </AuthGuard>
         }
-      />
+      >
+        {/* One page for both, so it stays mounted when a new chat gets its URL. */}
+        <Route path="/" />
+        <Route path="/c/:id" />
+      </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

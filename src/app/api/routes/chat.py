@@ -1,10 +1,11 @@
 """Chat API routes for agent interactions."""
 
-from typing import Any
+from typing import Annotated, Any
+from uuid import UUID
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
 from app.agent.facade import Agent
 from app.agent.streaming import sse_stream
@@ -14,17 +15,20 @@ from app.core.config import get_settings
 
 router = APIRouter()
 
+MAX_MESSAGE_LENGTH = 50_000
+
 
 class ChatRequest(BaseModel):
-    """Schema for incoming chat requests."""
+    """A new message. Leave out `conversation_id` to start a conversation."""
 
-    message: str
-    conversation_id: str | None = None
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_MESSAGE_LENGTH)]
+    conversation_id: UUID | None = None
 
 
 class ChatReply(BaseModel):
     """A complete agent reply."""
 
+    conversation_id: UUID
     message: str
     tool_calls: list[dict[str, Any]]
 
@@ -42,19 +46,18 @@ async def chat(
     """Send a message and get a complete response.
 
     Args:
-        request: The chat message and optional conversation context.
+        request: The chat message and the conversation it continues, if any.
         user: Authenticated user from JWT token.
 
     Returns:
         ApiResponse wrapping the agent's message and any tool calls.
     """
     agent = get_agent()
-    response = await agent.run(
-        request.message,
-        user_context=user,
-        conversation_id=request.conversation_id,
+    turn = await agent.start_turn(request.message, user, request.conversation_id)
+    reply = await agent.run(turn)
+    return ApiResponse(
+        data=ChatReply(conversation_id=turn.conversation_id, message=reply.message, tool_calls=reply.tool_calls)
     )
-    return ApiResponse(data=ChatReply(message=response.message, tool_calls=response.tool_calls))
 
 
 @router.post("/stream")
@@ -65,16 +68,12 @@ async def chat_stream(
     """Stream a response via Server-Sent Events.
 
     Args:
-        request: The chat message and optional conversation context.
+        request: The chat message and the conversation it continues, if any.
         user: Authenticated user from JWT token.
 
     Returns:
-        SSE stream with text_delta events followed by a done event.
+        SSE stream: the conversation's ID, then text and tool events, then done.
     """
     agent = get_agent()
-    events = agent.stream(
-        request.message,
-        user_context=user,
-        conversation_id=request.conversation_id,
-    )
-    return await sse_stream(events)
+    turn = await agent.start_turn(request.message, user, request.conversation_id)
+    return sse_stream(agent.stream(turn))

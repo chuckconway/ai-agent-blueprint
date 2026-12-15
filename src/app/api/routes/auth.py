@@ -1,6 +1,7 @@
 """Authentication routes for login and current-user retrieval."""
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -11,6 +12,8 @@ from app.api.auth.jwt import create_jwt_token
 from app.api.middleware.auth import CurrentUser
 from app.core.config import get_settings
 from app.core.database.engine import get_session
+from app.core.exceptions import AuthenticationError
+from app.core.repositories.user import UserRepository
 
 router = APIRouter()
 
@@ -51,6 +54,9 @@ async def login(request: LoginRequest, session: Annotated[AsyncSession, Depends(
 
 
 @router.get("/me")
-async def get_me(user: CurrentUser) -> UserResponse:
-    """Get the currently authenticated user's info from their JWT."""
-    return UserResponse(user_id=user.user_id, email=user.email, display_name=user.display_name)
+async def get_me(token: CurrentUser, session: Annotated[AsyncSession, Depends(get_session)]) -> UserResponse:
+    """Get the current user. Fails if the account is gone, so the client signs out instead of keeping a dead login."""
+    user = await UserRepository(session).get_by_id(UUID(token.user_id))
+    if user is None:
+        raise AuthenticationError("This account no longer exists")
+    return UserResponse(user_id=str(user.id), email=user.email, display_name=user.display_name)

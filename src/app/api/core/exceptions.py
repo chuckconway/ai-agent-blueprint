@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from app.core.exceptions import (
     AuthenticationError,
     AuthorizationError,
+    ConflictError,
     DuplicateResourceError,
     ExternalServiceError,
     ResourceNotFoundError,
@@ -39,6 +40,13 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(DuplicateResourceError)
     async def duplicate_handler(request: Request, exc: DuplicateResourceError) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content={"error": exc.message, "detail": exc.detail},
+        )
+
+    @app.exception_handler(ConflictError)
+    async def conflict_handler(request: Request, exc: ConflictError) -> JSONResponse:
         return JSONResponse(
             status_code=409,
             content={"error": exc.message, "detail": exc.detail},

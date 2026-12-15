@@ -29,29 +29,58 @@ Four PRs, each usable on its own.
 
 ### 2. Conversations are stored
 
-- Tables: `conversations` (owner, title) and `messages` (conversation, role, content, tool calls).
-- The server owns history. The client sends a conversation ID and one message, never past messages, so it can't forge them.
-- Queries are scoped to the owner. Another user's conversation is a 404.
-- The user's message is saved before the model runs. The reply is saved when the stream ends. If the stream fails or the client disconnects, the partial reply is saved and marked incomplete.
-- The UI gets a conversation list and restores the open conversation on reload.
-- Response interceptors run on streamed replies too. Today they are silently skipped.
+**Data**
+
+- `conversations`: owner and title. The title is the start of the first message.
+- `messages`: conversation, position, role, content, tool calls, status. Status is `running`, `complete`, or `incomplete`.
+- A tool call is stored as an ID, name, and status, for display. Its arguments and results are not stored.
+
+**A turn**
+
+1. Request interceptors run, then one transaction locks the conversation, checks its owner, and adds the user's message and an empty `running` reply. The stored message is the intercepted one, so later turns can't bypass an interceptor.
+2. The model runs with no database connection held.
+3. A second transaction saves the reply. It runs in its own task, so a disconnect can't cancel it. If the reply failed, timed out, or was cut off, the partial text is saved as `incomplete`.
+
+- Step 1 happens before the response starts, so errors get real status codes. Another user's conversation is a 404, the same as one that doesn't exist.
+- A conversation runs one turn at a time. Sending while a reply is running is a 409.
+- A turn is limited to 5 minutes. A reply still `running` after 6 was orphaned by a crash and counts as `incomplete`, so it can't block the conversation.
+- The streaming and non-streaming endpoints share this path.
+
+**History**
+
+- The server owns it. The client sends a conversation ID and one message, never past messages, so it can't forge them. With no ID, the server creates a conversation and sends its ID as the first event.
+- The model sees the last 40 messages as text, starting from a user message. Partial replies are included and empty ones are skipped.
+- Past tool calls are not replayed. The model can call a tool again if it needs the details.
+
+**Interceptors**
+
+- Response interceptors need the whole reply, so registering one holds the text back and sends it in one piece. If the turn fails, the unprocessed text is neither sent nor stored.
+
+**UI**
+
+- Each conversation has its own URL, so a reload restores it. A sidebar lists the latest 100, with a "New chat" button.
+- Leaving a conversation doesn't stop its reply.
 
 ### 3. Irreversible tools ask first
 
 - Calling one stores a `pending_actions` row and shows a card. Nothing runs in the model's turn.
-- Confirming claims the row, runs the tool, and records the result in separate transactions, so a double click or retry can't run it twice. A crash midway leaves the action "unknown", never retried automatically.
-- Actions expire, belong to one user, and run with exactly the arguments shown on the card.
+- Confirming claims the row with a single update that checks the owner, the `pending` status, and the expiry. Only one request can win, so a double click or retry can't run it twice. The tool then runs, and a separate transaction records the result.
+- A claim with no result after the tool timeout is shown as "unknown". It is never retried automatically.
+- The action runs with exactly the arguments shown on the card. If a deploy removed the tool or changed its parameters so they no longer fit, the action fails and the user is told to ask again.
+- The outcome is added to the conversation as a message, so later turns know whether the action was confirmed, cancelled, or failed. Cards are restored on reload.
 - We store pending actions ourselves instead of using Agno's pause and resume. It keeps approval independent of the framework and survives restarts and deploys.
 
 ### 4. Prompt and caching
 
 - A system prompt in its own file. There is none today.
 - Stable content first: tools in a fixed order, then the system prompt, then history. Anything that changes per turn, such as the date, goes last.
-- Cache the tools, the system prompt, and the conversation so far. Log cache reads so a broken cache is visible.
+- With Anthropic, mark the tools, the system prompt, and the conversation so far for caching. OpenAI and Google cache automatically. Log cache reads for all three, so a broken cache is visible.
+- Drop old history in blocks of messages, not one at a time, because each drop changes the cached prefix.
 
 ## Risks
 
 - A fixed history limit drops old messages without telling the user.
+- Tool results aren't replayed, so a follow-up may call the same tool again.
 - Agno is pinned and these PRs rely on its event types. `tests/test_agno_adapter.py` and the smoke test cover an upgrade.
 
 ## Acceptance criteria
@@ -62,7 +91,9 @@ Four PRs, each usable on its own.
 4. A follow-up question is answered using earlier messages, including after a page reload.
 5. One user can't read or add to another user's conversation.
 6. Confirming twice runs the action once.
-7. The second message in a conversation reads from the prompt cache.
+7. With an Anthropic model and a prompt above its minimum cacheable size, the second message in a conversation reads from the cache.
+8. A reply cut off by a disconnect is saved as incomplete, and the conversation can continue.
+9. Two messages sent to one conversation at once can't interleave.
 
 ## Validation
 
@@ -73,3 +104,25 @@ Four PRs, each usable on its own.
 5. **integration**, against a real database
 6. **integration**, with concurrent confirms
 7. **manual**: send two messages with a real key, then check the logged cache reads
+8. the smoke test
+9. **integration**
+
+## Review log
+
+Codex, 2026-12-15, one round.
+
+- P1 | 2 | Define stored tool data and replay — ACCEPT
+- P1 | 2 | Define turn ordering and concurrent sends — ACCEPT
+- P1 | 2 | Define transaction and cancellation boundaries — ACCEPT
+- P1 | 2 | Whole-response interceptors can't change streamed text — ACCEPT
+- P1 | 2 | Check ownership before headers are sent — ACCEPT
+- P2 | 2 | Define creation and how the ID reaches the client — ACCEPT
+- P2 | 2 | Specify the history limit and incomplete turns — ACCEPT
+- P2 | 2 | Deduplicate retried requests — REJECT: no client retries automatically; a manual resend is a new message
+- P2 | 2 | Cover the non-streaming endpoint — ACCEPT
+- P1 | 3 | Attach action results to history and survive reload — ACCEPT
+- P1 | 3 | Specify atomic claim checks — ACCEPT
+- P2 | 3 | Define recovery of abandoned claims — ACCEPT
+- P2 | 3 | Handle tools that change between staging and confirming — ACCEPT
+- P2 | 4 | Specify caching per provider and on truncation — ACCEPT
+- P2 | Criterion 7 | State the conditions for a cache read — ACCEPT

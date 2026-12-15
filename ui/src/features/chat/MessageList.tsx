@@ -49,8 +49,15 @@ export function MessageList({ messages }: MessageListProps) {
                   : 'bg-slate-800 text-slate-300'
               }`}
             >
-              {msg.content || (
+              {msg.content}
+              {msg.status === 'running' && !msg.content && (
                 <span className="text-slate-500">Thinking...</span>
+              )}
+              {msg.status === 'incomplete' && (
+                <p className="text-amber-400 not-first:mt-2">
+                  This reply didn&apos;t finish. Send another message to
+                  continue.
+                </p>
               )}
             </div>
           </div>
