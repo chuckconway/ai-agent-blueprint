@@ -1,11 +1,12 @@
 """SSE streaming utilities for the agent layer."""
 
 import json
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any, AsyncIterator
+from typing import Any
 
 import structlog
-from starlette.responses import StreamingResponse
+from fastapi.responses import StreamingResponse
 
 logger = structlog.get_logger()
 

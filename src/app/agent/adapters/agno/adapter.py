@@ -1,6 +1,7 @@
 """Agno SDK adapter implementation for LLM interactions."""
 
-from typing import Any, AsyncIterator
+from collections.abc import AsyncIterator
+from typing import Any
 
 from agno.agent import Agent as AgnoAgent
 from agno.models.anthropic import Claude

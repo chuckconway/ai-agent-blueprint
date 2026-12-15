@@ -9,6 +9,7 @@ Checks:
 Scans src/app/ directory. Exits 1 if any violations found.
 """
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -39,8 +40,8 @@ def check_maintainability_index() -> list[str]:
         cwd=PROJECT_ROOT,
     )
 
-    if result.returncode != 0 and "No such file" in result.stderr:
-        return violations
+    if result.returncode != 0 or not result.stdout.strip():
+        return [f"  radon mi produced no result: {result.stderr.strip()}"]
 
     min_grade_idx = MI_GRADES.index(MIN_MI_GRADE)
 
@@ -80,25 +81,9 @@ def check_cyclomatic_complexity() -> list[str]:
     )
 
     if result.returncode != 0:
-        return violations
+        return [f"  radon cc failed: {result.stderr.strip()}"]
 
-    try:
-        import json
-        data = json.loads(result.stdout) if result.stdout.strip() else {}
-    except (json.JSONDecodeError, ValueError):
-        # Fall back to text parsing
-        result = subprocess.run(
-            ["radon", "cc", str(SCAN_DIR), "-s", "--min", "B"],
-            capture_output=True,
-            text=True,
-            cwd=PROJECT_ROOT,
-        )
-        for line in result.stdout.strip().split("\n"):
-            line = line.strip()
-            if "(" in line and ")" in line and any(c.isdigit() for c in line):
-                # Try to extract complexity score
-                pass
-        return violations
+    data = json.loads(result.stdout)
 
     for filepath, functions in data.items():
         for func in functions:

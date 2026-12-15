@@ -322,11 +322,14 @@ Before writing a migration, ask:
 
 ### Architecture
 
-`ci-checks.json` is the single source of truth for all CI checks. Three tiers:
+`ci-checks.json` is the single source of truth for all CI checks. Two tiers:
 
-- **Tier 1: Pre-commit** (~5 sec) — formatting, basic lint
-- **Tier 2: Local CI** (~30-60 sec) — full lint, type check, unit tests, code health
-- **Tier 3: Remote CI** (~3-5 min) — integration tests, build, deploy
+- **Local CI** (~30 sec) — every check in `ci-checks.json`: lint, types, tests, code health, dependency audit
+- **Remote CI** (~2 min) — runs the same file, plus a secret scan, the container smoke test (`scripts/smoke_test.py`), and the image build
+
+To add a check, add it to `ci-checks.json`. Never add one to a workflow file directly.
+
+**Quality ratchet**: `.noqa-threshold` and `.type-ignore-threshold` hold the number of suppressions in `src/`. They only go down. When you remove a suppression, lower the number.
 
 ### Running Checks Locally
 

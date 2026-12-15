@@ -29,7 +29,7 @@
     },
     {
       "name": "Dead code",
-      "command": "vulture src/app/ vulture_whitelist.py --min-confidence 80 --exclude \"*/tests/*,*test_*\"",
+      "command": "vulture src/app/ vulture_whitelist.py",
       "group": "api"
     },
     {
@@ -45,6 +45,16 @@
     {
       "name": "Import linter",
       "command": "lint-imports",
+      "group": "api"
+    },
+    {
+      "name": "Quality ratchet",
+      "command": "python scripts/quality_ratchet.py",
+      "group": "api"
+    },
+    {
+      "name": "Vulnerable deps",
+      "command": "pip-audit --skip-editable",
       "group": "api"
     },
     {

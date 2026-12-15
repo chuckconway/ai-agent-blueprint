@@ -140,13 +140,13 @@ Most AI demos stop at chat. Real AI applications need agents that can **take act
 
 ### Quality Guardrails That Run Automatically
 
-This is where the blueprint pays for itself. When you're building with AI coding assistants, the assistant doesn't inherently know your project's rules. It will write code that works *right now* but violates patterns that matter *over time*. The blueprint includes **18 automated checks** that run before every commit:
+This is where the blueprint pays for itself. When you're building with AI coding assistants, the assistant doesn't inherently know your project's rules. It will write code that works *right now* but violates patterns that matter *over time*. The blueprint includes automated checks that your assistant runs before it commits, and that run again on GitHub:
 
 - **Code formatting and style** — enforced automatically, not by code review arguments
 - **Type safety** — catches bugs before they reach production
 - **Architecture enforcement** — prevents the spaghetti code that makes projects unmaintainable
 - **Dead code detection** — keeps the codebase lean
-- **Quality ratchet** — code quality can only improve over time, never degrade
+- **Quality ratchet** — the number of suppressed warnings can only go down
 
 Here's the thing: **you don't need to understand any of these tools.** They run silently in the background. If your AI assistant tries to write code that breaks the rules, the checks catch it and the assistant fixes it before you ever see it. It's like having a senior engineer reviewing every line, 24/7.
 
@@ -232,7 +232,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed descriptions of each layer a
 | **Database** | Stores your application data | PostgreSQL, SQLAlchemy |
 | **Task Queue** | Background job processing | SAQ with Redis |
 | **Frontend** | The web interface your users see | React, TypeScript, Tailwind CSS |
-| **Quality** | Automated code checks | 18 tools that run silently before every commit |
+| **Quality** | Automated code checks | Lint, types, tests, architecture, dead code, and dependency audits |
 | **CI/CD** | Automated testing and deployment | GitHub Actions, Docker |
 | **Deployment** | Running in production | Docker Compose or Kubernetes |
 
@@ -244,7 +244,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed descriptions of each layer a
 You don't need to understand these to use the blueprint — they work automatically. But if you're curious about *why* it's structured the way it is:
 
 - **Layered architecture** — Code is organized into layers with strict rules about which layer can talk to which. This prevents the tangled dependencies that make projects unmaintainable.
-- **Quality ratchet** — Code quality metrics are tracked and can only improve, never degrade. Every commit leaves the codebase a little better than it found it.
+- **Quality ratchet** — The number of suppressed lint and type errors is tracked and can only go down.
 - **Local CI = Remote CI** — The same checks run on your machine before you push and on the server after you push. No surprises.
 - **Compound learning** — When you solve a hard problem, the solution is captured so the same mistake never happens twice.
 - **Tracer bullets** — Build a thin slice through all layers first, verify it works, then expand. This catches problems early when they're cheap to fix.

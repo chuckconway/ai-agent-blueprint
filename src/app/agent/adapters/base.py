@@ -1,6 +1,7 @@
 """Runtime adapter protocol for LLM providers."""
 
-from typing import Any, AsyncIterator, Protocol
+from collections.abc import AsyncIterator
+from typing import Any, Protocol
 
 
 class RuntimeAdapter(Protocol):

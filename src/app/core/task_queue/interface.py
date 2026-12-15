@@ -5,7 +5,7 @@ from typing import Any
 from saq import Queue
 
 from app.core.config import get_settings
-from app.worker.config import QUEUE_NAME
+from app.core.task_queue.config import QUEUE_NAME
 
 _queue: Queue | None = None
 
@@ -24,7 +24,7 @@ async def enqueue(task_name: str, *, timeout: int, **kwargs: Any) -> str | None:
 
     IMPORTANT: Always specify timeout explicitly. SAQ defaults to 10 seconds
     which is far too short for I/O or LLM calls. Use DEFAULT_JOB_TIMEOUT (300s)
-    from app.worker.config.
+    from app.core.task_queue.config.
 
     Args:
         task_name: Name of the task (must be registered in ALL_TASKS)

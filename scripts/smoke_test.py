@@ -27,7 +27,7 @@ STUB_API_KEY = "smoke-secret-key"  # set in docker-compose.smoke.yml
 ENQUEUE_AND_WAIT = """
 import asyncio
 from app.core.task_queue.interface import enqueue, get_queue
-from app.worker.config import DEFAULT_JOB_TIMEOUT
+from app.core.task_queue.config import DEFAULT_JOB_TIMEOUT
 
 async def main():
     job_id = await enqueue("example_task", timeout=DEFAULT_JOB_TIMEOUT, name="smoke")
