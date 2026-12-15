@@ -58,8 +58,18 @@
       "group": "ui"
     },
     {
-      "name": "Jest",
-      "command": "cd ui && npm test -- --ci --passWithNoTests",
+      "name": "Vitest",
+      "command": "cd ui && npm test",
+      "group": "ui"
+    },
+    {
+      "name": "UI build",
+      "command": "cd ui && npm run build",
+      "group": "ui"
+    },
+    {
+      "name": "Vulnerable UI deps",
+      "command": "cd ui && npm audit --audit-level=moderate",
       "group": "ui"
     },
     {
