@@ -5,8 +5,9 @@ export interface User {
 }
 
 export interface ToolCall {
+  id: string;
   name: string;
-  status: string;
+  status: 'running' | 'done' | 'failed';
 }
 
 export interface Message {

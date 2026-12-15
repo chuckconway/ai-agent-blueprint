@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = 9000
 REPLY_CHUNKS = ["Hello ", "from the ", "stub."]
 FAIL_TRIGGER = "trigger-provider-failure"
+TOOL_TRIGGER = "trigger-tool-call"
 
 
 def message(content: list[dict], stop_reason: str | None) -> dict:
@@ -25,20 +26,35 @@ def message(content: list[dict], stop_reason: str | None) -> dict:
     }
 
 
-def stream_events() -> list[dict]:
-    """Build the event sequence Anthropic sends for a one-block text reply."""
-    deltas = [
-        {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": chunk}}
-        for chunk in REPLY_CHUNKS
-    ]
+def reply_to(request: dict) -> tuple[dict, str]:
+    """Choose a content block and stop reason: call a tool, report its result, or just reply."""
+    last = request["messages"][-1]["content"]
+    for block in last if isinstance(last, list) else []:
+        if block["type"] == "tool_result":
+            return {"type": "text", "text": f"The tool said: {block['content']}"}, "end_turn"
+    if TOOL_TRIGGER in json.dumps(last):
+        call = {"name": "get_current_time", "input": {"timezone": "Asia/Tokyo"}}
+        return {"type": "tool_use", "id": "call_1", **call}, "tool_use"
+    return {"type": "text", "text": "".join(REPLY_CHUNKS)}, "end_turn"
+
+
+def stream_events(block: dict, stop_reason: str) -> list[dict]:
+    """Build the event sequence Anthropic sends for a one-block reply."""
+    if block["type"] == "tool_use":
+        start = {**block, "input": {}}
+        deltas = [{"type": "input_json_delta", "partial_json": json.dumps(block["input"])}]
+    else:
+        start = {"type": "text", "text": ""}
+        chunks = REPLY_CHUNKS if block["text"] == "".join(REPLY_CHUNKS) else [block["text"]]
+        deltas = [{"type": "text_delta", "text": chunk} for chunk in chunks]
     return [
         {"type": "message_start", "message": message([], None)},
-        {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
-        *deltas,
+        {"type": "content_block_start", "index": 0, "content_block": start},
+        *({"type": "content_block_delta", "index": 0, "delta": delta} for delta in deltas),
         {"type": "content_block_stop", "index": 0},
         {
             "type": "message_delta",
-            "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+            "delta": {"stop_reason": stop_reason, "stop_sequence": None},
             "usage": {"output_tokens": 3},
         },
         {"type": "message_stop"},
@@ -58,12 +74,15 @@ class Handler(BaseHTTPRequestHandler):
         if FAIL_TRIGGER.encode() in raw:
             error = {"type": "error", "error": {"type": "invalid_request_error", "message": "stub failure"}}
             self._send(400, "application/json", json.dumps(error).encode())
-        elif json.loads(raw).get("stream"):
-            body = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in stream_events())
+            return
+        request = json.loads(raw)
+        block, stop_reason = reply_to(request)
+        if request.get("stream"):
+            events = stream_events(block, stop_reason)
+            body = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
             self._send(200, "text/event-stream", body.encode())
         else:
-            content = [{"type": "text", "text": "".join(REPLY_CHUNKS)}]
-            self._send(200, "application/json", json.dumps(message(content, "end_turn")).encode())
+            self._send(200, "application/json", json.dumps(message([block], stop_reason)).encode())
 
     def _send(self, status: int, content_type: str, body: bytes) -> None:
         self.send_response(status)

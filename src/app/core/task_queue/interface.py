@@ -12,7 +12,7 @@ _queue: Queue | None = None
 
 async def get_queue() -> Queue:
     """Get or create the SAQ queue instance."""
-    global _queue  # noqa: PLW0603 - module-level singleton by design
+    global _queue
     if _queue is None:
         settings = get_settings()
         _queue = Queue.from_url(settings.redis_url, name=QUEUE_NAME)

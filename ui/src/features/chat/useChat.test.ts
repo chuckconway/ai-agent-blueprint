@@ -48,3 +48,20 @@ it('keeps the partial reply and shows an error when the stream fails', async () 
   expect(chat.messages[1]?.content).toBe('Hel\n\n[Error: Failed to get response]');
   expect(chat.isStreaming).toBe(false);
 });
+
+it('tracks two calls to the same tool separately', async () => {
+  const events = [
+    { event: 'tool_call_started', id: '1', name: 'lookup', status: 'running' },
+    { event: 'tool_call_started', id: '2', name: 'lookup', status: 'running' },
+    { event: 'tool_call_completed', id: '1', name: 'lookup', status: 'done' },
+    { event: 'tool_call_completed', id: '2', name: 'lookup', status: 'failed' },
+  ];
+  stubStream(...events.map((event) => `data: ${JSON.stringify(event)}\n\n`));
+
+  const chat = await send();
+
+  expect(chat.messages[1]?.toolCalls).toEqual([
+    { id: '1', name: 'lookup', status: 'done' },
+    { id: '2', name: 'lookup', status: 'failed' },
+  ]);
+});
