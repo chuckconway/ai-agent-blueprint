@@ -161,6 +161,7 @@ The agent layer handles AI model interactions, tool orchestration, and response 
 - **Tools**: `@tool` decorator in `app.agent.tools/` — define callable functions for the agent
 - **Interceptors**: `app.agent.interceptors/` — request/response pipeline for pre/post-processing
 - **Adapters**: `app.agent.adapters/` — provider-agnostic via adapter pattern (Anthropic, OpenAI, etc.)
+- **System prompt**: `app.agent.prompt` — the same text for every request, see Prompt Caching
 - **Streaming**: `app.agent.streaming` — SSE-based streaming responses to the frontend
 
 ### Tool Registration
@@ -189,6 +190,15 @@ async def search_documents(user_id: UserId, query: str, limit: int = 10) -> list
 - The card shows the tool's name and every argument, so use names and values a user can recognize. "delete_invoice, invoice 1042" can be judged; a bare UUID can't.
 - In an `IRREVERSIBLE` tool, raise a domain exception only if nothing happened. Any other exception, or taking over 60 seconds, is shown as "may or may not have happened".
 - Raise a domain exception for a problem the model should explain to the user. Any other exception is logged, and the model only hears that the tool failed.
+
+### Prompt Caching
+
+Providers cache a request from its start, in the order tools, system prompt, messages. Rereading the cached part costs a fraction of the price, but one changed character makes everything after it full price again. Nothing fails when that happens; it only gets slower and more expensive.
+
+- **Never put anything that changes in the system prompt, a tool's description, or an earlier message**: no date, user name, or ID. Let the model get it from a tool, such as `get_current_time`.
+- **Give every request the same tools in the same order.** Don't add or remove tools per user or per message.
+- **History is dropped in blocks** (`HISTORY_BLOCK`), because dropping a little on every turn would change the start of every request.
+- **Check the `llm_usage` log line after changing any of this.** In a conversation's second message, `cache_read_tokens` should cover the first one. Short prompts are never cached: the minimum is 512 to 4,096 tokens, depending on the model.
 
 ### Conversations
 

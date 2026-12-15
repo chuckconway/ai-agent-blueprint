@@ -5,6 +5,7 @@ connection is held while the model runs.
 """
 
 import json
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -25,7 +26,11 @@ TURN_TIMEOUT_SECONDS = 300
 # A reply still running after this lost its process, so it must not block the conversation.
 ORPHANED_AFTER = timedelta(seconds=TURN_TIMEOUT_SECONDS + 60)
 
-HISTORY_LIMIT = 40
+# Old messages are dropped a block at a time. Dropping some on every turn would change the start
+# of every request, and the provider could never reuse its cache in a long conversation.
+HISTORY_LIMIT = 60
+HISTORY_BLOCK = 20
+
 LIST_LIMIT = 100
 
 ACTION_NOTE = "[Added by the app, not written by the user] Current state of an action you asked to run: "
@@ -65,6 +70,8 @@ async def start_turn(user_id: UUID, content: str, conversation_id: UUID | None =
         uow.session.add_all([message, reply])
         conversation.updated_at = func.now()
         await uow.flush()
+        first = _first_visible(position)
+        previous = [message for message in previous if message.position >= first]
         history = [*_to_history(previous), {"role": "user", "content": content}]
         return Turn(UserId(user_id), conversation.id, reply.id, history)
 
@@ -131,6 +138,12 @@ async def _open_conversation(
     if conversation is None:
         raise ResourceNotFoundError("Conversation not found")
     return conversation
+
+
+def _first_visible(newest: int) -> int:
+    """Return the position of the first message the model sees, given the newest one's position."""
+    excess = newest + 1 - HISTORY_LIMIT
+    return max(0, math.ceil(excess / HISTORY_BLOCK)) * HISTORY_BLOCK
 
 
 def _to_history(messages: list[Message]) -> list[dict[str, str]]:

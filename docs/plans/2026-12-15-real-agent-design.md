@@ -49,7 +49,7 @@ Four PRs, each usable on its own.
 **History**
 
 - The server owns it. The client sends a conversation ID and one message, never past messages, so it can't forge them. With no ID, the server creates a conversation and sends its ID as the first event.
-- The model sees the last 40 messages as text, starting from a user message. Partial replies are included and empty ones are skipped.
+- The model sees the last 41 to 60 messages (see 4) as text, starting from a user message. Partial replies are included and empty ones are skipped.
 - Past tool calls are not replayed. The model can call a tool again if it needs the details.
 
 **Interceptors**
@@ -75,10 +75,11 @@ Four PRs, each usable on its own.
 
 ### 4. Prompt and caching
 
-- A system prompt in its own file. There is none today.
-- Stable content first: tools in a fixed order, then the system prompt, then history. Anything that changes per turn, such as the date, goes last.
-- With Anthropic, mark the tools, the system prompt, and the conversation so far for caching. OpenAI and Google cache automatically. Log cache reads for all three, so a broken cache is visible.
-- Drop old history in blocks of messages, not one at a time, because each drop changes the cached prefix.
+- A system prompt in its own file. It asks for plain text, because the chat doesn't render Markdown.
+- Nothing in a request changes per turn. There is no date in the prompt: even at the end of the newest message it would be gone from the next request, so the cached conversation would never match. The model calls `get_current_time` instead.
+- With Anthropic, the system prompt is marked for caching, which covers the tools before it, and automatic caching follows the end of the conversation. OpenAI and Google cache by themselves. Each turn logs `llm_usage` with cache reads, so a broken cache is visible.
+- The model sees the last 41 to 60 messages. Old ones are dropped 20 at a time, because each drop changes the start of the request and costs one cache miss.
+- Deciding on an action after further messages changes its earlier note and also costs one miss. The model seeing the true state matters more.
 
 ## Risks
 

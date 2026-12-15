@@ -157,6 +157,21 @@ def check_confirmation(token: str) -> None:
     expect("model sees the outcome", '"result": "Sent to ann@example.com"' in reply[1]["content"], True)
 
 
+def check_caching(token: str) -> None:
+    """Send two messages, and check that the second one reads the first one from the provider's cache."""
+    question = "A long first question. " * 100
+
+    def cached_tokens() -> int:
+        logs = re.sub(r"\x1b\[\d*m", "", compose("logs", "--no-log-prefix", "api"))
+        return int(re.findall(r"llm_usage.*cache_read_tokens=(\d+)", logs)[-1])
+
+    conversation_id = stream_chat(question, token)[0]["conversation_id"]
+    prompt_only = cached_tokens()
+    expect("tools and system prompt are cached for everyone", prompt_only > 0, True)
+    stream_chat("And a short one.", token, conversation_id)
+    expect("earlier messages are cached", cached_tokens() > prompt_only + len(question), True)
+
+
 def check_tools_know_the_user(token: str) -> None:
     """Have the agent list the user's conversations, and delete the one it is in."""
     events = stream_chat(LIST_TRIGGER, token)
@@ -204,6 +219,7 @@ def check_stack() -> None:
     check_conversations(token)
     check_confirmation(token)
     check_tools_know_the_user(token)
+    check_caching(token)
 
     failed = [e["event"] for e in stream_chat(FAIL_TRIGGER, token)]
     expect("provider failure is reported as an error event", failed, ["conversation", "error", "done"])

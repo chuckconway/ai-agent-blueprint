@@ -9,6 +9,7 @@ from app.agent.adapters.loader import load_adapter
 from app.agent.background import finish_even_if_cancelled
 from app.agent.confirmation import ask_first
 from app.agent.interceptors import AgentRequest, AgentResponse, InterceptorPipeline
+from app.agent.prompt import SYSTEM_PROMPT
 from app.agent.streaming import StreamEvent
 from app.agent.tools import ToolDefinition, ToolEffect, load_tools
 from app.agent.tools.execution import run_as
@@ -112,7 +113,7 @@ class Agent:
     async def _model_events(self, turn: Turn, tools: list[ToolDefinition]) -> AsyncGenerator[StreamEvent]:
         """Yield the adapter's events until the turn's time is up."""
         deadline = asyncio.get_running_loop().time() + TURN_TIMEOUT_SECONDS
-        async with aclosing(self._adapter.stream(turn.history, tools)) as events:
+        async with aclosing(self._adapter.stream(SYSTEM_PROMPT, turn.history, tools)) as events:
             while True:
                 try:
                     async with asyncio.timeout_at(deadline):
