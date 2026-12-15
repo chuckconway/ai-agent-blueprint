@@ -13,6 +13,7 @@ FAIL_TRIGGER = "trigger-provider-failure"
 TOOL_TRIGGER = "trigger-tool-call"
 HISTORY_TRIGGER = "trigger-history"
 SLOW_TRIGGER = "trigger-slow-reply"
+ACTION_TRIGGER = "trigger-irreversible-tool"
 SLOW_SECONDS = 15
 
 
@@ -37,11 +38,14 @@ def reply_to(request: dict) -> tuple[dict, str]:
         if block["type"] == "tool_result":
             return {"type": "text", "text": f"The tool said: {block['content']}"}, "end_turn"
     if HISTORY_TRIGGER in json.dumps(last):
-        texts = [block["text"] for turn in request["messages"][:-1] for block in turn["content"]]
-        return {"type": "text", "text": " | ".join(texts)}, "end_turn"
+        texts = [block["text"] for turn in request["messages"] for block in turn["content"]]
+        return {"type": "text", "text": " | ".join(texts[:-1])}, "end_turn"
     if TOOL_TRIGGER in json.dumps(last):
         call = {"name": "get_current_time", "input": {"timezone": "Asia/Tokyo"}}
         return {"type": "tool_use", "id": "call_1", **call}, "tool_use"
+    if ACTION_TRIGGER in json.dumps(last):
+        call = {"name": "send_smoke_message", "input": {"to": "ann@example.com"}}
+        return {"type": "tool_use", "id": "call_2", **call}, "tool_use"
     return {"type": "text", "text": "".join(REPLY_CHUNKS)}, "end_turn"
 
 

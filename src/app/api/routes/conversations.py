@@ -8,8 +8,9 @@ from pydantic import BaseModel, ConfigDict
 
 from app.api.core.schemas import ApiResponse
 from app.api.middleware.auth import CurrentUser
+from app.api.routes.actions import ActionResponse
 from app.core.models.conversation import MessageRole, MessageStatus
-from app.core.services import conversations
+from app.core.services import actions, conversations
 
 router = APIRouter()
 
@@ -29,6 +30,7 @@ class MessageResponse(BaseModel):
     role: MessageRole
     content: str
     tool_calls: list[dict[str, Any]]
+    actions: list[ActionResponse]
     status: MessageStatus
 
 
@@ -58,6 +60,7 @@ async def get_conversation(conversation_id: UUID, user: CurrentUser) -> ApiRespo
                     role=MessageRole(message.role),
                     content=message.content,
                     tool_calls=message.tool_calls,
+                    actions=[ActionResponse(**actions.describe(action)) for action in message.actions],
                     status=conversations.current_status(message),
                 )
                 for message in messages

@@ -21,6 +21,7 @@ class AgentResponse:
 
     message: str
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    actions: list[dict[str, Any]] = field(default_factory=list)  # waiting for the user to confirm
     metadata: dict[str, Any] = field(default_factory=dict)
 
 

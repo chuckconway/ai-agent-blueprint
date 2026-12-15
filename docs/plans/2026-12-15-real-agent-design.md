@@ -67,7 +67,10 @@ Four PRs, each usable on its own.
 - Confirming claims the row with a single update that checks the owner, the `pending` status, and the expiry. Only one request can win, so a double click or retry can't run it twice. The tool then runs, and a separate transaction records the result.
 - A claim with no result after the tool timeout is shown as "unknown". It is never retried automatically.
 - The action runs with exactly the arguments shown on the card. If a deploy removed the tool or changed its parameters so they no longer fit, the action fails and the user is told to ask again.
-- The outcome is added to the conversation as a message, so later turns know whether the action was confirmed, cancelled, or failed. Cards are restored on reload.
+- The model sees each action's current state and result right after the reply that asked for it, so later turns know whether it was confirmed, cancelled, or failed. This is read from the action itself. Storing the outcome as a message, as first planned, would put it after a reply that is still running and break the one-turn-at-a-time check. Cards are restored on reload.
+- If the same action is already waiting in the conversation, its card moves to the newest reply instead of a second one appearing. Models ask again when the user types "yes", and two cards would let the action run twice.
+- A failure counts as certain only if the tool raised a domain exception. Anything else is "unknown", because a timeout or lost connection doesn't prove that nothing happened.
+- Actions expire after 24 hours.
 - We store pending actions ourselves instead of using Agno's pause and resume. It keeps approval independent of the framework and survives restarts and deploys.
 
 ### 4. Prompt and caching

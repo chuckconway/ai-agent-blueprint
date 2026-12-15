@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Message, ToolCall } from '@/types';
+import type { Action, Message, ToolCall } from '@/types';
 
 interface ChatState {
   /** The open conversation, or null for a new one. */
@@ -14,6 +14,9 @@ interface ChatState {
   appendToLastMessage: (content: string) => void;
   setLastMessageStatus: (status: Message['status']) => void;
   addToolCall: (toolCall: ToolCall) => void;
+  /** Show an action under the last message. If an earlier message shows it, it moves. */
+  addAction: (action: Action) => void;
+  updateAction: (action: Pick<Action, 'id'> & Partial<Action>) => void;
 }
 
 function updateLast(
@@ -71,6 +74,27 @@ export const useChatStore = create<ChatState>((set) => ({
       messages: updateLast(state.messages, (last) => ({
         ...last,
         toolCalls: upsertToolCall(last.toolCalls, toolCall),
+      })),
+    })),
+
+  addAction: (action) =>
+    set((state) => ({
+      messages: updateLast(
+        state.messages.map((message) => ({
+          ...message,
+          actions: message.actions?.filter(({ id }) => id !== action.id),
+        })),
+        (last) => ({ ...last, actions: [...(last.actions ?? []), action] }),
+      ),
+    })),
+
+  updateAction: (update) =>
+    set((state) => ({
+      messages: state.messages.map((message) => ({
+        ...message,
+        actions: message.actions?.map((action) =>
+          action.id === update.id ? { ...action, ...update } : action,
+        ),
       })),
     })),
 }));

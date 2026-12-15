@@ -23,7 +23,8 @@ services:
     command: !reset null
     ports: !override
       - "127.0.0.1:${SMOKE_API_PORT:-18000}:8000"
-    volumes: !reset []
+    volumes: !override
+      - ./tests/smoke/irreversible_tool.py:/app/src/app/agent/tools/smoke_irreversible_tool.py:ro
     environment: &stub-llm
       AUTH_PROVIDER: dev
       LLM_PROVIDER: anthropic

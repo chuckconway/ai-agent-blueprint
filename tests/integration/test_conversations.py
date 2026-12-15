@@ -1,17 +1,14 @@
 """Conversation storage against a real, migrated database. Run by scripts/smoke_test.py."""
 
 import asyncio
-from collections.abc import AsyncIterator
 from datetime import UTC, datetime
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 
-from app.core.database import engine
 from app.core.database.unit_of_work import AsyncUnitOfWork
 from app.core.exceptions import ConflictError, ResourceNotFoundError
 from app.core.models.conversation import Message, MessageStatus
-from app.core.models.user import User
 from app.core.services.conversations import (
     HISTORY_LIMIT,
     ORPHANED_AFTER,
@@ -20,24 +17,9 @@ from app.core.services.conversations import (
     list_conversations,
     start_turn,
 )
+from tests.integration.helpers import create_user
 
 pytestmark = pytest.mark.integration
-
-
-@pytest.fixture(autouse=True)
-async def fresh_engine() -> AsyncIterator[None]:
-    """Give each test its own engine, because connections belong to one event loop."""
-    yield
-    await engine.get_engine().dispose()
-    engine._engine = engine._session_factory = None
-
-
-async def create_user() -> UUID:
-    async with AsyncUnitOfWork() as uow:
-        user = User(email=f"{uuid4()}@example.com", display_name="Test")
-        uow.session.add(user)
-        await uow.flush()
-        return user.id
 
 
 async def exchange(user: UUID, message: str, reply: str, conversation: UUID | None = None) -> UUID:

@@ -5,9 +5,9 @@ from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from uuid import UUID
 
-import structlog
-
 from app.agent.adapters.loader import load_adapter
+from app.agent.background import finish_even_if_cancelled
+from app.agent.confirmation import ask_first
 from app.agent.interceptors import AgentRequest, AgentResponse, InterceptorPipeline
 from app.agent.streaming import StreamEvent
 from app.agent.tools import ToolDefinition, ToolEffect, load_tools
@@ -15,13 +15,9 @@ from app.core.config import Settings
 from app.core.exceptions import ExternalServiceError
 from app.core.identity import UserContext
 from app.core.models.conversation import MessageStatus
-from app.core.services import conversations
+from app.core.models.pending_action import PendingAction
+from app.core.services import actions, conversations
 from app.core.services.conversations import TURN_TIMEOUT_SECONDS, Turn
-
-logger = structlog.get_logger()
-
-# The event loop only keeps weak references to tasks, so hold each save until it finishes.
-_saves: set[asyncio.Task[None]] = set()
 
 
 class Agent:
@@ -39,7 +35,7 @@ class Agent:
             settings: Application configuration including LLM provider details.
         """
         self.settings = settings
-        self.tools = _tools_allowed_to_run(load_tools())
+        self.tools = load_tools()
         self.interceptors = InterceptorPipeline()
         self._adapter = load_adapter(self._resolve_framework(), settings)
 
@@ -74,15 +70,16 @@ class Agent:
         """Produce the reply as events, and store it however the turn ends.
 
         Yields:
-            The conversation ID, then text deltas and a started and completed event for
-            each tool call. Text arrives in one piece if a response interceptor is registered.
+            The conversation ID, then text deltas, a started and completed event for each
+            tool call, and any actions that wait for the user to confirm. Text arrives in
+            one piece if a response interceptor is registered.
         """
         reply = AgentResponse(message="")
         status = MessageStatus.INCOMPLETE
         hold_text = self.interceptors.has_response_interceptors
         try:
             yield StreamEvent("conversation", {"conversation_id": str(turn.conversation_id)})
-            async with aclosing(self._model_events(turn)) as events:
+            async with aclosing(self._turn_events(turn)) as events:
                 async for event in events:
                     _record(event, reply)
                     if not (hold_text and event.event == "text_delta"):
@@ -97,10 +94,23 @@ class Agent:
                 reply.message = ""  # never went through the interceptors, so it must not be shown later
             await _save(turn, reply, status)
 
-    async def _model_events(self, turn: Turn) -> AsyncGenerator[StreamEvent]:
+    async def _turn_events(self, turn: Turn) -> AsyncGenerator[StreamEvent]:
+        """Yield the model's events, plus one for each irreversible tool that now waits for the user."""
+        requested: list[PendingAction] = []
+        must_ask = {tool.name for tool in self.tools if tool.effect is ToolEffect.IRREVERSIBLE}
+        tools = [ask_first(tool, turn, requested) if tool.name in must_ask else tool for tool in self.tools]
+        async with aclosing(self._model_events(turn, tools)) as events:
+            async for event in events:
+                while requested:
+                    yield StreamEvent("action_requested", actions.describe(requested.pop(0)))
+                if event.data.get("name") in must_ask and event.data["status"] == "done":
+                    event.data["status"] = "asked"  # only the stand-in ran
+                yield event
+
+    async def _model_events(self, turn: Turn, tools: list[ToolDefinition]) -> AsyncGenerator[StreamEvent]:
         """Yield the adapter's events until the turn's time is up."""
         deadline = asyncio.get_running_loop().time() + TURN_TIMEOUT_SECONDS
-        async with aclosing(self._adapter.stream(turn.history, self.tools)) as events:
+        async with aclosing(self._adapter.stream(turn.history, tools)) as events:
             while True:
                 try:
                     async with asyncio.timeout_at(deadline):
@@ -116,6 +126,8 @@ def _record(event: StreamEvent, reply: AgentResponse) -> None:
     """Add an event's text or tool call to the reply."""
     if event.event == "text_delta":
         reply.message += event.data["content"]
+    elif event.event == "action_requested":
+        reply.actions = [action for action in reply.actions if action["id"] != event.data["id"]] + [event.data]
     elif event.event == "tool_call_started":
         reply.tool_calls.append(event.data)
     elif event.event == "tool_call_completed":
@@ -123,17 +135,6 @@ def _record(event: StreamEvent, reply: AgentResponse) -> None:
 
 
 async def _save(turn: Turn, reply: AgentResponse, status: MessageStatus) -> None:
-    """Store the reply in its own task, which still finishes if the client has disconnected."""
+    """Store the reply, even if the client has disconnected."""
     calls = [{**call, "status": "interrupted"} if call["status"] == "running" else call for call in reply.tool_calls]
-    task = asyncio.create_task(conversations.finish_turn(turn, reply.message, calls, status))
-    _saves.add(task)
-    task.add_done_callback(_saves.discard)
-    await asyncio.shield(task)
-
-
-def _tools_allowed_to_run(tools: list[ToolDefinition]) -> list[ToolDefinition]:
-    """Keep back irreversible tools: there is no way to ask the user to confirm one yet."""
-    withheld = [tool.name for tool in tools if tool.effect is ToolEffect.IRREVERSIBLE]
-    if withheld:
-        logger.warning("irreversible_tools_withheld", tools=withheld)
-    return [tool for tool in tools if tool.effect is not ToolEffect.IRREVERSIBLE]
+    await finish_even_if_cancelled(conversations.finish_turn(turn, reply.message, calls, status))

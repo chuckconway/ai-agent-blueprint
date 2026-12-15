@@ -17,15 +17,23 @@ const STORED = {
 let stream: ReadableStreamDefaultController<Uint8Array>;
 let sent: unknown[];
 let stored: typeof STORED;
+let actionReplies: (() => Response)[];
+let actionRequests: string[];
 
 beforeEach(() => {
   sent = [];
   stored = STORED;
+  actionReplies = [];
+  actionRequests = [];
   Element.prototype.scrollIntoView = vi.fn();
   useAppStore.setState({ user: { id: 'u', email: 'a@example.com', displayName: 'A' } });
   vi.stubGlobal('fetch', vi.fn(async (url: string, options: RequestInit) => {
     if (url === '/api/conversations/') return Response.json({ data: [STORED] });
     if (url === '/api/conversations/old') return Response.json({ data: stored });
+    if (url.startsWith('/api/actions/')) {
+      actionRequests.push(`${options.method} ${url}`);
+      return actionReplies.shift()!();
+    }
     if (url !== '/api/chat/stream') return Response.json({ error: 'Not found' }, { status: 404 });
     sent.push(JSON.parse(options.body as string));
     return new Response(new ReadableStream({ start: (controller) => void (stream = controller) }));
@@ -158,4 +166,100 @@ it('leaves nothing behind after logging out', async () => {
 
   expect(useChatStore.getState().messages).toEqual([]);
   expect(useChatStore.getState().conversationId).toBeNull();
+});
+
+const ACTION = {
+  id: 'a1',
+  tool: 'send_email',
+  arguments: { to: 'b@example.com', urgent: 'false' },
+  status: 'pending',
+  result: null,
+};
+
+async function openWithAction(action: object) {
+  const [question, answer] = STORED.messages;
+  stored = { ...STORED, messages: [question!, { ...answer!, actions: [action] } as typeof answer & object] };
+  await open('/c/old');
+}
+
+it('shows what will run and runs it only after a click on Confirm', async () => {
+  await open('/');
+  await send('email b');
+  await finish(started, { event: 'action_requested', ...ACTION }, text('Please confirm.'));
+  expect(screen.getByText('b@example.com')).toBeTruthy();
+  expect(screen.getByText('false')).toBeTruthy();
+  expect(actionRequests).toEqual([]);
+
+  actionReplies = [() => Response.json({ data: { ...ACTION, status: 'done', result: 'Sent to b' } })];
+  await click('Confirm');
+
+  expect(actionRequests).toEqual(['POST /api/actions/a1/confirm']);
+  expect(screen.getByText('Sent to b')).toBeTruthy();
+  expect(screen.queryByText('Confirm')).toBeNull();
+});
+
+it('restores a waiting action on reload and can cancel it', async () => {
+  await openWithAction(ACTION);
+
+  actionReplies = [() => Response.json({ data: { ...ACTION, status: 'cancelled' } })];
+  await click('Cancel');
+
+  expect(actionRequests).toEqual(['POST /api/actions/a1/cancel']);
+  expect(screen.getByText(/You cancelled this/)).toBeTruthy();
+});
+
+it('shows what really happened when a decision is refused', async () => {
+  await openWithAction(ACTION);
+
+  actionReplies = [
+    () => Response.json({ error: 'Already decided' }, { status: 409 }),
+    () => Response.json({ data: { ...ACTION, status: 'expired' } }),
+  ];
+  await click('Confirm');
+
+  expect(screen.getByText(/This request expired/)).toBeTruthy();
+});
+
+it('waits for an action that is still running', async () => {
+  vi.useFakeTimers();
+  await openWithAction({ ...ACTION, status: 'running' });
+  expect(screen.getByText('Working...')).toBeTruthy();
+
+  actionReplies = [() => Response.json({ data: { ...ACTION, status: 'done', result: 'Sent to b' } })];
+  await act(() => vi.advanceTimersByTimeAsync(6000));
+
+  expect(screen.getByText('Sent to b')).toBeTruthy();
+  expect(actionRequests).toHaveLength(1);
+});
+
+it('moves a card that is asked for again instead of showing two', async () => {
+  await openWithAction(ACTION);
+  await send('yes, do it');
+  await finish({ event: 'action_requested', ...ACTION });
+
+  expect(screen.getAllByText('Confirm')).toHaveLength(1);
+  expect(useChatStore.getState().messages.map((m) => m.actions?.length ?? 0)).toEqual([0, 0, 0, 1]);
+});
+
+it('notices an action that was decided in another tab', async () => {
+  await openWithAction(ACTION);
+
+  actionReplies = [() => Response.json({ data: { ...ACTION, status: 'done', result: 'Sent to b' } })];
+  await act(async () => void window.dispatchEvent(new Event('focus')));
+
+  expect(screen.getByText('Sent to b')).toBeTruthy();
+  expect(screen.queryByText('Confirm')).toBeNull();
+});
+
+it('follows new content but stays put when a card is decided', async () => {
+  await openWithAction(ACTION);
+  const scrolls = vi.mocked(Element.prototype.scrollIntoView).mock.calls;
+  const before = scrolls.length;
+
+  actionReplies = [() => Response.json({ data: { ...ACTION, status: 'cancelled' } })];
+  await click('Cancel');
+  expect(scrolls.length).toBe(before);
+
+  await send('next');
+  expect(scrolls.length).toBeGreaterThan(before);
 });

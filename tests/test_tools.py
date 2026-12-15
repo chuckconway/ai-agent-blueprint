@@ -1,4 +1,4 @@
-"""Tests for tool registration, execution, and which tools the agent may use."""
+"""Tests for tool registration, and execution."""
 
 import traceback
 from typing import Any
@@ -6,11 +6,9 @@ from typing import Any
 import pytest
 
 from app.agent.adapters.agno.adapter import _to_agno_function
-from app.agent.facade import Agent
 from app.agent.tools import ToolDefinition, ToolEffect, load_tools
 from app.agent.tools.execution import ToolExecutionError, guarded
 from app.agent.tools.registry import ToolRegistry
-from app.core.config import Settings
 from app.core.exceptions import ResourceNotFoundError
 
 
@@ -30,16 +28,6 @@ def test_two_tools_cannot_share_a_name() -> None:
 
     with pytest.raises(ValueError, match="already registered"):
         registry.register("a", "Second", effect=ToolEffect.READ)(lambda: None)
-
-
-@pytest.mark.unit
-def test_irreversible_tools_are_withheld(monkeypatch: pytest.MonkeyPatch) -> None:
-    tools = [define(lambda: None, effect) for effect in ToolEffect]
-    monkeypatch.setattr("app.agent.facade.load_tools", lambda: tools)
-
-    agent = Agent(Settings(anthropic_api_key="test"))
-
-    assert [tool.effect for tool in agent.tools] == [ToolEffect.READ, ToolEffect.REVERSIBLE]
 
 
 @pytest.mark.unit

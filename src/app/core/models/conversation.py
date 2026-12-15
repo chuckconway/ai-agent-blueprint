@@ -6,9 +6,10 @@ from typing import Any
 
 from sqlalchemy import ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database.base import Base, TimestampMixin, UUIDMixin
+from app.core.models.pending_action import PendingAction
 
 TITLE_LENGTH = 100
 
@@ -50,3 +51,4 @@ class Message(UUIDMixin, TimestampMixin, Base):
     content: Mapped[str] = mapped_column(Text)
     tool_calls: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     status: Mapped[str] = mapped_column(String(20), default=MessageStatus.COMPLETE)
+    actions: Mapped[list[PendingAction]] = relationship(lazy="raise", order_by=PendingAction.created_at)

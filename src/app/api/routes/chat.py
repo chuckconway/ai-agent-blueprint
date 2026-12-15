@@ -11,6 +11,7 @@ from app.agent.facade import Agent
 from app.agent.streaming import sse_stream
 from app.api.core.schemas import ApiResponse
 from app.api.middleware.auth import CurrentUser
+from app.api.routes.actions import ActionResponse
 from app.core.config import get_settings
 
 router = APIRouter()
@@ -26,11 +27,12 @@ class ChatRequest(BaseModel):
 
 
 class ChatReply(BaseModel):
-    """A complete agent reply."""
+    """A complete agent reply, and any actions that wait for the user to confirm."""
 
     conversation_id: UUID
     message: str
     tool_calls: list[dict[str, Any]]
+    actions: list[ActionResponse]
 
 
 def get_agent() -> Agent:
@@ -56,7 +58,12 @@ async def chat(
     turn = await agent.start_turn(request.message, user, request.conversation_id)
     reply = await agent.run(turn)
     return ApiResponse(
-        data=ChatReply(conversation_id=turn.conversation_id, message=reply.message, tool_calls=reply.tool_calls)
+        data=ChatReply(
+            conversation_id=turn.conversation_id,
+            message=reply.message,
+            tool_calls=reply.tool_calls,
+            actions=[ActionResponse(**action) for action in reply.actions],
+        )
     )
 
 
