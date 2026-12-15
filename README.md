@@ -177,7 +177,7 @@ The blueprint is opinionated but not rigid. Here's what you'll change as you bui
 
 | What | Where | Example |
 |------|-------|---------|
-| Add agent capabilities | `src/app/agent/example_tools.py` | "Look up a customer", "Send an email", "Query our database" |
+| Add agent capabilities | `src/app/agent/tools/` | "Look up a customer", "Send an email", "Query our database" |
 | Add pages | `ui/src/features/` | Dashboard, settings, admin panel |
 | Add data models | `src/app/core/models/` | Products, orders, documents — whatever your app needs |
 | Add API endpoints | `src/app/api/routes/` | New endpoints for your frontend |

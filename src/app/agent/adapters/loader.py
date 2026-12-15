@@ -1,10 +1,13 @@
 """Dynamic adapter discovery and loading."""
 
 import importlib
-from typing import Any
+from typing import cast
+
+from app.agent.adapters.base import RuntimeAdapter
+from app.core.config import Settings
 
 
-def load_adapter(framework: str, settings: Any) -> Any:
+def load_adapter(framework: str, settings: Settings) -> RuntimeAdapter:
     """Dynamically load an adapter by framework name.
 
     Looks for a create_adapter() function in app.agent.adapters.<framework>/
@@ -21,4 +24,4 @@ def load_adapter(framework: str, settings: Any) -> Any:
         AttributeError: If the module lacks a create_adapter function.
     """
     module = importlib.import_module(f"app.agent.adapters.{framework}")
-    return module.create_adapter(settings)
+    return cast(RuntimeAdapter, module.create_adapter(settings))

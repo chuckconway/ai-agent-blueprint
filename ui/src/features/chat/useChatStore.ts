@@ -37,7 +37,7 @@ export const useChatStore = create<ChatState>((set) => ({
       const last = messages[messages.length - 1];
       if (last) {
         const toolCalls = [...(last.toolCalls || [])];
-        const existing = toolCalls.findIndex((tc) => tc.name === toolCall.name);
+        const existing = toolCalls.findIndex((tc) => tc.id === toolCall.id);
         if (existing >= 0) {
           toolCalls[existing] = toolCall;
         } else {

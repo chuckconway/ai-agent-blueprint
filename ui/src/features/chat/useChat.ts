@@ -1,4 +1,5 @@
 import { api } from '@shared/services/api';
+import type { ToolCall } from '@/types';
 import { useChatStore } from './useChatStore';
 
 export function useChat() {
@@ -16,15 +17,14 @@ export function useChat() {
       })) {
         if (event.event === 'text_delta') {
           appendToLastMessage(event.content as string);
-        } else if (event.event === 'tool_call_started') {
+        } else if (
+          event.event === 'tool_call_started' ||
+          event.event === 'tool_call_completed'
+        ) {
           addToolCall({
+            id: event.id as string,
             name: event.name as string,
-            status: 'running',
-          });
-        } else if (event.event === 'tool_call_completed') {
-          addToolCall({
-            name: event.name as string,
-            status: 'done',
+            status: event.status as ToolCall['status'],
           });
         } else if (event.event === 'error') {
           throw new Error(event.message as string);

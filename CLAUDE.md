@@ -165,14 +165,25 @@ The agent layer handles AI model interactions, tool orchestration, and response 
 
 ### Tool Registration
 
-```python
-from app.agent.tools import tool
+Add a module to `src/app/agent/tools/`. It is found automatically; there is nothing to register by hand.
 
-@tool(name="search_documents", description="Search user documents by query")
+```python
+from app.agent.tools.registry import ToolEffect, tool
+
+@tool("search_documents", "Search the user's documents by keyword", effect=ToolEffect.READ)
 async def search_documents(query: str, limit: int = 10) -> list[dict]:
-    """Search documents matching the query."""
+    """Search documents matching the query.
+
+    Args:
+        query: Words to look for.
+        limit: Most results to return.
+    """
     ...
 ```
+
+- The model sees the parameter types and the `Args:` descriptions, so write both for the model.
+- **`effect` decides whether the tool may run unasked.** Anything that can't be undone or that leaves the system (a hard delete, a sent message, a payment) is `IRREVERSIBLE`. These are withheld from the model until confirmation exists.
+- Raise a domain exception for a problem the model should explain to the user. Any other exception is logged, and the model only hears that the tool failed.
 
 ## SAQ Task Queue
 

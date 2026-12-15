@@ -8,6 +8,7 @@ Runs in its own compose project, so it leaves a running dev stack and its data a
 
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.request
@@ -21,6 +22,7 @@ COMPOSE = [
 ]  # fmt: skip
 EXPECTED_REPLY = "Hello from the stub."
 FAIL_TRIGGER = "trigger-provider-failure"
+TOOL_TRIGGER = "trigger-tool-call"  # the stub calls get_current_time for Asia/Tokyo
 STUB_API_KEY = "smoke-secret-key"  # set in docker-compose.smoke.yml
 
 # Runs inside the API container, through the same enqueue() the application uses.
@@ -87,6 +89,13 @@ def check_stack() -> None:
     text = "".join(e["content"] for e in events if e["event"] == "text_delta")
     expect("streamed chat replies exactly once", text, EXPECTED_REPLY)
     expect("stream ends with done", events[-1]["event"], "done")
+
+    events = stream_chat(TOOL_TRIGGER, token)
+    tool_events = [(e["event"], e["name"], e["status"]) for e in events if e["event"].startswith("tool_call")]
+    started = ("tool_call_started", "get_current_time", "running")
+    expect("tool call is streamed", tool_events, [started, ("tool_call_completed", "get_current_time", "done")])
+    text = "".join(e["content"] for e in events if e["event"] == "text_delta")
+    expect("reply uses the tool's result", re.sub(r"\d", "0", text), "The tool said: 0000-00-00 00:00:00 JST")
 
     failed = [e["event"] for e in stream_chat(FAIL_TRIGGER, token)]
     expect("provider failure is reported as an error event", failed, ["error", "done"])
