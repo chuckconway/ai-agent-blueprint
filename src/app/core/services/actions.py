@@ -57,10 +57,13 @@ async def cancel_action(user_id: UUID, action_id: UUID) -> PendingAction:
     return await _decide(user_id, action_id, status=ActionStatus.CANCELLED)
 
 
-async def finish_action(action_id: UUID, status: ActionStatus, result: str) -> PendingAction:
-    """Record what became of an action that was started."""
+async def finish_action(action: PendingAction, status: ActionStatus, result: str) -> PendingAction:
+    """Record what became of an action that was started.
+
+    The stored action is gone if it deleted its own conversation. The outcome is still returned.
+    """
     async with AsyncUnitOfWork() as uow:
-        action = await uow.session.get_one(PendingAction, action_id)
+        action = await uow.session.get(PendingAction, action.id, with_for_update=True) or action
         action.status = status
         action.result = result[:MAX_RESULT_LENGTH]
         return action

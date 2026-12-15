@@ -19,16 +19,22 @@ let sent: unknown[];
 let stored: typeof STORED;
 let actionReplies: (() => Response)[];
 let actionRequests: string[];
+let listed: { id: string; title: string }[];
+let deleted: string[];
 
 beforeEach(() => {
   sent = [];
   stored = STORED;
   actionReplies = [];
   actionRequests = [];
+  listed = [STORED];
+  deleted = [];
   Element.prototype.scrollIntoView = vi.fn();
   useAppStore.setState({ user: { id: 'u', email: 'a@example.com', displayName: 'A' } });
   vi.stubGlobal('fetch', vi.fn(async (url: string, options: RequestInit) => {
-    if (url === '/api/conversations/') return Response.json({ data: [STORED] });
+    if (url === '/api/conversations/') return Response.json({ data: listed });
+    if (deleted.some((id) => url === `/api/conversations/${id}`)) return Response.json({}, { status: 404 });
+    if (url === '/api/conversations/new') return Response.json({ data: { ...STORED, id: 'new' } });
     if (url === '/api/conversations/old') return Response.json({ data: stored });
     if (url.startsWith('/api/actions/')) {
       actionRequests.push(`${options.method} ${url}`);
@@ -262,4 +268,41 @@ it('follows new content but stays put when a card is decided', async () => {
 
   await send('next');
   expect(scrolls.length).toBeGreaterThan(before);
+});
+
+const DELETED = () => Response.json({ data: { ...ACTION, status: 'done', result: 'Conversation deleted' } });
+
+it('leaves a conversation that an action deleted', async () => {
+  await openWithAction(ACTION);
+
+  actionReplies = [DELETED];
+  [listed, deleted] = [[], ['old']];
+  await click('Confirm');
+
+  expect(screen.getByText(/start a conversation/)).toBeTruthy();
+  expect(screen.queryByText('Old chat')).toBeNull();
+});
+
+it('stays in a conversation that is only missing from the list of recent ones', async () => {
+  await openWithAction(ACTION);
+
+  actionReplies = [DELETED];
+  listed = [];
+  await click('Confirm');
+
+  expect(screen.getByText('old answer')).toBeTruthy();
+});
+
+it('leaves a conversation that was opened while the action deleted it', async () => {
+  listed = [STORED, { id: 'new', title: 'Other chat' }];
+  await openWithAction(ACTION);
+  let answer = (_: Response) => {};
+  actionReplies = [() => new Promise<Response>((resolve) => (answer = resolve)) as unknown as Response];
+  await click('Confirm');
+  await click('Other chat');
+
+  deleted = ['new'];
+  await act(async () => answer(DELETED()));
+
+  expect(screen.getByText(/start a conversation/)).toBeTruthy();
 });

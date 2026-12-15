@@ -14,6 +14,8 @@ TOOL_TRIGGER = "trigger-tool-call"
 HISTORY_TRIGGER = "trigger-history"
 SLOW_TRIGGER = "trigger-slow-reply"
 ACTION_TRIGGER = "trigger-irreversible-tool"
+LIST_TRIGGER = "trigger-list-conversations"
+DELETE_TRIGGER = "trigger-delete "  # followed by the tool's input as JSON
 SLOW_SECONDS = 15
 
 
@@ -43,6 +45,12 @@ def reply_to(request: dict) -> tuple[dict, str]:
     if TOOL_TRIGGER in json.dumps(last):
         call = {"name": "get_current_time", "input": {"timezone": "Asia/Tokyo"}}
         return {"type": "tool_use", "id": "call_1", **call}, "tool_use"
+    text = last if isinstance(last, str) else last[-1]["text"]
+    if text.startswith(DELETE_TRIGGER):
+        tool_input = json.loads(text.removeprefix(DELETE_TRIGGER))
+        return {"type": "tool_use", "id": "call_4", "name": "delete_conversation", "input": tool_input}, "tool_use"
+    if LIST_TRIGGER in json.dumps(last):
+        return {"type": "tool_use", "id": "call_3", "name": "list_conversations", "input": {}}, "tool_use"
     if ACTION_TRIGGER in json.dumps(last):
         call = {"name": "send_smoke_message", "input": {"to": "ann@example.com"}}
         return {"type": "tool_use", "id": "call_2", **call}, "tool_use"

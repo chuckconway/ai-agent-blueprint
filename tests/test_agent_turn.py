@@ -13,11 +13,13 @@ from app.agent.interceptors import AgentRequest, AgentResponse
 from app.agent.streaming import StreamEvent
 from app.core.config import Settings
 from app.core.exceptions import ExternalServiceError
-from app.core.identity import UserContext
+from app.core.identity import UserContext, UserId
 from app.core.services import conversations
 from app.core.services.conversations import Turn
 
-TURN = Turn(conversation_id=uuid4(), reply_id=uuid4(), history=[{"role": "user", "content": "hi"}])
+TURN = Turn(
+    user_id=UserId(uuid4()), conversation_id=uuid4(), reply_id=uuid4(), history=[{"role": "user", "content": "hi"}]
+)
 HELLO = [StreamEvent("text_delta", {"content": "Hel"}), StreamEvent("text_delta", {"content": "lo"})]
 TOOL_STARTED = StreamEvent("tool_call_started", {"id": "1", "name": "lookup", "status": "running"})
 

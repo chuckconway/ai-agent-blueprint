@@ -4,12 +4,14 @@ import asyncio
 import functools
 import inspect
 import json
-from typing import Any
+from dataclasses import replace
+from typing import Any, get_type_hints
 
 import structlog
 
 from app.agent.tools.registry import ToolDefinition, ToolFunction
 from app.core.exceptions import DomainError
+from app.core.identity import UserId
 
 logger = structlog.get_logger()
 
@@ -20,6 +22,25 @@ class ToolExecutionError(Exception):
 
 class ToolCrashedError(Exception):
     """A tool stopped with an unexpected error, which is logged and not attached. It may have had an effect."""
+
+
+def run_as(definition: ToolDefinition, user_id: UserId) -> ToolDefinition:
+    """Return the tool with the user filled in, and no sign of that parameter for the model to see or set."""
+    func = definition.func
+    filled = {name: user_id for name, hint in get_type_hints(func).items() if hint is UserId}
+    if not filled:
+        return definition
+    signature = inspect.signature(func)
+    visible = signature.replace(parameters=[p for p in signature.parameters.values() if p.name not in filled])
+
+    @functools.wraps(func)
+    async def run(*args: Any, **kwargs: Any) -> Any:
+        return await _call(func, **visible.bind(*args, **kwargs).arguments, **filled)
+
+    # Agno and Pydantic read both of these to build the schema.
+    run.__annotations__ = {name: hint for name, hint in func.__annotations__.items() if name not in filled}
+    run.__dict__["__signature__"] = visible
+    return replace(definition, func=run)
 
 
 def guarded(definition: ToolDefinition) -> ToolFunction:

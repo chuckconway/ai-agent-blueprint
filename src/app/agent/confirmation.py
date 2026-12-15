@@ -17,9 +17,10 @@ from pydantic import TypeAdapter, ValidationError, validate_call
 
 from app.agent.background import finish_even_if_cancelled
 from app.agent.tools import ToolDefinition, load_tools
-from app.agent.tools.execution import ToolCrashedError, run_tool
+from app.agent.tools.execution import ToolCrashedError, run_as, run_tool
 from app.agent.tools.registry import ToolFunction
 from app.core.exceptions import DomainError
+from app.core.identity import UserId
 from app.core.models.pending_action import ActionStatus, PendingAction
 from app.core.services import actions
 from app.core.services.actions import ACTION_TIMEOUT_SECONDS
@@ -64,14 +65,14 @@ async def confirm(user_id: UUID, action_id: UUID) -> PendingAction:
 
 async def _claim_and_run(user_id: UUID, action_id: UUID) -> PendingAction:
     action = await actions.start_action(user_id, action_id)
-    status, result = await _run(action)
+    status, result = await _run(action, UserId(user_id))
     logger.info("action_finished", action_id=str(action_id), tool=action.tool, status=status)
-    return await actions.finish_action(action_id, status, result)
+    return await actions.finish_action(action, status, result)
 
 
-async def _run(action: PendingAction) -> tuple[ActionStatus, str]:
+async def _run(action: PendingAction, user_id: UserId) -> tuple[ActionStatus, str]:
     """Run the real tool with the arguments the user saw."""
-    tool = next((tool for tool in load_tools() if tool.name == action.tool), None)
+    tool = next((run_as(tool, user_id) for tool in load_tools() if tool.name == action.tool), None)
     arguments = _arguments_if_unchanged(tool, action.arguments) if tool else None
     if tool is None or arguments is None:
         return ActionStatus.FAILED, TOOL_CHANGED

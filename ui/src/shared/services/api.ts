@@ -1,5 +1,15 @@
 const API_BASE = '/api';
 
+/** The server answered, but with an error. A lost connection is not an ApiError. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 class ApiClient {
   private token: string | null = null;
 
@@ -27,7 +37,7 @@ class ApiClient {
 
     if (!res.ok) {
       const error = await res.json().catch(() => ({ error: 'Request failed' }));
-      throw new Error(error.error || `HTTP ${res.status}`);
+      throw new ApiError(error.error || `HTTP ${res.status}`, res.status);
     }
 
     return res.json();
@@ -59,7 +69,7 @@ class ApiClient {
     });
 
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
+      throw new ApiError(`HTTP ${res.status}`, res.status);
     }
 
     const reader = res.body!.getReader();

@@ -14,7 +14,8 @@ from uuid import UUID
 from sqlalchemy import func
 
 from app.core.database.unit_of_work import AsyncUnitOfWork
-from app.core.exceptions import ConflictError, ResourceNotFoundError
+from app.core.exceptions import ConflictError, ResourceNotFoundError, ValidationError
+from app.core.identity import UserId
 from app.core.models.conversation import TITLE_LENGTH, Conversation, Message, MessageRole, MessageStatus
 from app.core.models.pending_action import PendingAction
 from app.core.repositories.conversation import ConversationRepository
@@ -34,6 +35,7 @@ ACTION_NOTE = "[Added by the app, not written by the user] Current state of an a
 class Turn:
     """A user message waiting for its reply."""
 
+    user_id: UserId
     conversation_id: UUID
     reply_id: UUID
     history: list[dict[str, str]]  # what the model sees, ending with the new message
@@ -63,13 +65,16 @@ async def start_turn(user_id: UUID, content: str, conversation_id: UUID | None =
         uow.session.add_all([message, reply])
         conversation.updated_at = func.now()
         await uow.flush()
-        return Turn(conversation.id, reply.id, [*_to_history(previous), {"role": "user", "content": content}])
+        history = [*_to_history(previous), {"role": "user", "content": content}]
+        return Turn(UserId(user_id), conversation.id, reply.id, history)
 
 
 async def finish_turn(turn: Turn, content: str, tool_calls: list[dict[str, Any]], status: MessageStatus) -> None:
     """Store the agent's reply, whether or not it was completed."""
     async with AsyncUnitOfWork() as uow:
-        reply = await uow.session.get_one(Message, turn.reply_id)
+        reply = await uow.session.get(Message, turn.reply_id, with_for_update=True)
+        if reply is None:
+            return  # the user deleted the conversation while the reply was running
         reply.content = content
         reply.tool_calls = tool_calls
         reply.status = status
@@ -89,6 +94,22 @@ async def get_conversation(user_id: UUID, conversation_id: UUID) -> tuple[Conver
         if conversation is None:
             raise ResourceNotFoundError("Conversation not found")
         return conversation, await repo.get_messages(conversation_id)
+
+
+async def delete_conversation(user_id: UUID, conversation_id: UUID, title: str) -> None:
+    """Permanently delete a user's conversation with its messages and actions.
+
+    The title must match, because it is what the user was shown when they agreed. Raises
+    ResourceNotFoundError or ValidationError without deleting anything.
+    """
+    async with AsyncUnitOfWork() as uow:
+        repo = ConversationRepository(uow.session)
+        conversation = await repo.get_owned(conversation_id, user_id, lock=True)
+        if conversation is None:
+            raise ResourceNotFoundError("Conversation not found")
+        if conversation.title != title:
+            raise ValidationError("That title belongs to a different conversation, so nothing was deleted")
+        await repo.delete(conversation)
 
 
 def current_status(message: Message) -> MessageStatus:

@@ -169,9 +169,10 @@ Add a module to `src/app/agent/tools/`. It is found automatically; there is noth
 
 ```python
 from app.agent.tools.registry import ToolEffect, tool
+from app.core.identity import UserId
 
 @tool("search_documents", "Search the user's documents by keyword", effect=ToolEffect.READ)
-async def search_documents(query: str, limit: int = 10) -> list[dict]:
+async def search_documents(user_id: UserId, query: str, limit: int = 10) -> list[dict]:
     """Search documents matching the query.
 
     Args:
@@ -182,6 +183,7 @@ async def search_documents(query: str, limit: int = 10) -> list[dict]:
 ```
 
 - The model sees the parameter types and the `Args:` descriptions, so write both for the model.
+- **A tool that touches a user's data takes `user_id: UserId`.** The app fills it in from the login, and the model can neither see nor set it. Any other type for `user_id` is refused, because the model would choose the user.
 - **`effect` decides whether the tool may run unasked.** Anything that can't be undone or that leaves the system (a hard delete, a sent message, a payment) is `IRREVERSIBLE`.
 - **An `IRREVERSIBLE` tool runs only when the user clicks Confirm** (`app.agent.confirmation`). The model gets a stand-in that stores the call in `pending_actions` and shows a card. Never call such a tool from other code, and never add a `confirm` parameter: the model would fill it in itself.
 - The card shows the tool's name and every argument, so use names and values a user can recognize. "delete_invoice, invoice 1042" can be judged; a bare UUID can't.

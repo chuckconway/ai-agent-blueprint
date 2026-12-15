@@ -3,7 +3,9 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, get_args, get_type_hints
+
+from app.core.identity import UserId
 
 type ToolFunction = Callable[..., Any]
 
@@ -41,7 +43,8 @@ class ToolRegistry:
         """Register a function as an agent tool.
 
         The model sees the function's parameter types, and their descriptions from
-        a Google-style "Args:" section in its docstring.
+        a Google-style "Args:" section in its docstring. It doesn't see a `user_id: UserId`
+        parameter, which the app fills in.
 
         Args:
             name: Unique tool name.
@@ -52,6 +55,7 @@ class ToolRegistry:
         def decorator(func: ToolFunction) -> ToolFunction:
             if name in self._tools:
                 raise ValueError(f"Tool {name!r} is already registered")
+            _check_user_id(name, func)
             self._tools[name] = ToolDefinition(name, description, effect, func)
             return func
 
@@ -60,6 +64,13 @@ class ToolRegistry:
     def list_tools(self) -> list[ToolDefinition]:
         """Return all registered tools."""
         return list(self._tools.values())
+
+
+def _check_user_id(tool_name: str, func: ToolFunction) -> None:
+    """Refuse a user ID the model would fill in, which would let it act as anyone."""
+    for name, hint in get_type_hints(func).items():
+        if hint is not UserId and (name == "user_id" or UserId in get_args(hint)):
+            raise TypeError(f"Tool {tool_name!r}: declare {name!r} as exactly `UserId`, so the app fills it in")
 
 
 registry = ToolRegistry()
