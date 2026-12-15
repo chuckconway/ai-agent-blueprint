@@ -19,16 +19,7 @@ This starts:
 - **SAQ worker** — background task processor
 - **PostgreSQL** (port 5432) — application database
 - **Redis** (port 6379) — task queue backend
-
-### Frontend (separate terminal)
-
-```bash
-cd ui
-npm install
-npm run dev
-```
-
-Frontend dev server runs at http://localhost:5173 with HMR.
+- **Frontend** (port 5173) — Vite dev server with HMR; proxies `/api` to the API container
 
 ## Individual Services
 

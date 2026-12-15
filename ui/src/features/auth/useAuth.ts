@@ -1,16 +1,16 @@
 import { api } from '@shared/services/api';
 import { useAppStore } from '@shared/stores/useAppStore';
 
-interface LoginResponse {
-  access_token: string;
-  token_type: string;
-  user: { id: string; email: string; display_name: string };
-}
-
 interface MeResponse {
   user_id: string;
   email: string;
   display_name: string;
+}
+
+interface LoginResponse {
+  access_token: string;
+  token_type: string;
+  user: MeResponse;
 }
 
 export function useAuth() {
@@ -24,7 +24,7 @@ export function useAuth() {
     api.setToken(res.access_token);
     localStorage.setItem('token', res.access_token);
     setUser({
-      id: res.user.id,
+      id: res.user.user_id,
       email: res.user.email,
       displayName: res.user.display_name,
     });
