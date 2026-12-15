@@ -66,9 +66,9 @@ This creates a settings file called `.env` from the included example. Open `.env
 
 Everything else has sensible defaults that work out of the box.
 
-### Step 3: Start the Backend
+### Step 3: Start Everything
 
-This one command starts your database, cache, API server, and background worker all at once:
+This one command starts your database, cache, API server, background worker, and web interface all at once:
 
 ```bash
 docker compose up
@@ -78,22 +78,7 @@ The first time you run this, Docker downloads everything it needs. This can take
 
 You'll see a stream of log messages in the terminal. That's normal — it's showing you what each service is doing. Leave this terminal window open.
 
-### Step 4: Start the Frontend
-
-Open a **second terminal window** (keep the first one running) and type:
-
-```bash
-cd my-project/ui
-npm install
-npm run dev
-```
-
-- `npm install` downloads the frontend's code packages. You only need to do this once.
-- `npm run dev` starts the web interface development server.
-
-You'll see a message saying the server is running, usually at `http://localhost:5173`.
-
-### Step 5: Open Your App
+### Step 4: Open Your App
 
 Open your web browser and go to **http://localhost:5173**
 

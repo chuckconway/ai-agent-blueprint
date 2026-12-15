@@ -26,6 +26,8 @@ export function useChat() {
             name: event.name as string,
             status: 'done',
           });
+        } else if (event.event === 'error') {
+          throw new Error(event.message as string);
         } else if (event.event === 'done') {
           break;
         }
