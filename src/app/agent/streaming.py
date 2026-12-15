@@ -4,7 +4,10 @@ import json
 from dataclasses import dataclass
 from typing import Any, AsyncIterator
 
+import structlog
 from starlette.responses import StreamingResponse
+
+logger = structlog.get_logger()
 
 
 @dataclass
@@ -29,9 +32,14 @@ async def sse_stream(events: AsyncIterator[StreamEvent]) -> StreamingResponse:
     """
 
     async def generate() -> AsyncIterator[str]:
-        async for event in events:
-            payload = {"event": event.event, **event.data}
-            yield f"data: {json.dumps(payload)}\n\n"
+        # Headers are already sent, so a failure can only be reported as an event.
+        try:
+            async for event in events:
+                payload = {"event": event.event, **event.data}
+                yield f"data: {json.dumps(payload)}\n\n"
+        except Exception:  # noqa: BLE001 - outermost API boundary, the client must be told the stream failed
+            logger.exception("agent_stream_failed")
+            yield 'data: {"event": "error", "message": "Failed to get a response"}\n\n'
         yield 'data: {"event": "done"}\n\n'
 
     return StreamingResponse(generate(), media_type="text/event-stream")

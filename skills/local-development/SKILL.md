@@ -49,7 +49,7 @@ uv run uvicorn app.api.main:app --reload --host 0.0.0.0 --port 8000
 docker compose up postgres redis -d
 
 # Run worker
-uv run saq app.saq.worker.settings
+uv run saq app.worker.settings.settings
 ```
 
 ### Frontend Only

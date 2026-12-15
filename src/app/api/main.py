@@ -5,10 +5,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.core.exceptions import register_exception_handlers
 from app.api.routes import auth, chat, health
+from app.core.logging import configure_logging
 
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application instance."""
+    configure_logging()
     app = FastAPI(title="AI Agent Blueprint")
 
     # CORS middleware for local frontend development

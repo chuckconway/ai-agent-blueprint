@@ -23,7 +23,7 @@ spec:
           # Replace OWNER with your GitHub username or org
           image: ghcr.io/OWNER/ai-agent-blueprint:dev-latest
           imagePullPolicy: Always  # Use IfNotPresent for production
-          command: ["saq", "app.worker.settings"]
+          command: ["saq", "app.worker.settings.settings"]
           env:
             - name: DATABASE_URL
               value: "postgresql+asyncpg://$(DATABASE_USER):$(POSTGRES_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)"

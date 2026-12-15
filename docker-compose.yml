@@ -62,7 +62,7 @@ services:
 
   worker:
     build: .
-    command: ["saq", "app.worker.settings"]
+    command: ["saq", "app.worker.settings.settings"]
     env_file: .env
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-app}

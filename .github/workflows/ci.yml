@@ -109,12 +109,21 @@ jobs:
       - name: Unused deps
         run: uv run deptry src/
 
+  smoke:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp env.example .env
+      - name: Smoke test (build image, log in, stream a reply, run a job)
+        run: python3 scripts/smoke_test.py
+
   # ──────────────────────────────────────────────
   # Build & Push (dev branch only)
   # ──────────────────────────────────────────────
   build:
     if: github.ref == 'refs/heads/dev'
-    needs: [lint, typecheck, test, code-health]
+    needs: [lint, typecheck, test, code-health, smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -6,8 +6,11 @@ from agno.agent import Agent as AgnoAgent
 from agno.models.anthropic import Claude
 from agno.models.google import Gemini
 from agno.models.openai import OpenAIChat
+from agno.run.agent import RunContentEvent, RunErrorEvent
+from agno.run.base import RunStatus
 
 from app.core.config import Settings
+from app.core.exceptions import ExternalServiceError
 
 
 class AgnoAdapter:
@@ -63,9 +66,11 @@ class AgnoAdapter:
                 break
 
         response = await agent.arun(user_message)
-        content = response.content if response and response.content else ""
+        # Agno reports provider failures as a normal result whose content is the error text.
+        if response.status == RunStatus.error:
+            raise ExternalServiceError("LLM provider request failed", detail=str(response.content))
 
-        return {"content": content}
+        return {"content": response.content or ""}
 
     async def stream(
         self,
@@ -86,7 +91,10 @@ class AgnoAdapter:
                 user_message = msg.get("content", "")
                 break
 
-        response_stream = await agent.arun(user_message, stream=True)
-        async for chunk in response_stream:
-            if chunk and chunk.content:
-                yield {"content": chunk.content}
+        # Only RunContentEvent carries deltas. With stream_events=True, Agno also ends with a
+        # RunCompletedEvent that repeats the full reply.
+        async for event in agent.arun(user_message, stream=True):
+            if isinstance(event, RunErrorEvent):
+                raise ExternalServiceError("LLM provider request failed", detail=event.content)
+            if isinstance(event, RunContentEvent) and event.content:
+                yield {"content": event.content}
