@@ -16,7 +16,8 @@ logger = structlog.get_logger()
 class StreamEvent:
     """A server-sent event emitted during agent execution.
 
-    Event types: conversation, text_delta, tool_call_started, tool_call_completed, done, error.
+    Event types: conversation, text_delta, tool_call_started, tool_call_completed,
+    action_requested, done, error.
     """
 
     event: str

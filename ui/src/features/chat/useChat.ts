@@ -1,13 +1,13 @@
 import { useNavigate } from 'react-router-dom';
 import { api } from '@shared/services/api';
-import type { ToolCall } from '@/types';
+import type { Action, ToolCall } from '@/types';
 import { useChatStore } from './useChatStore';
 import { useConversationList } from './useConversationList';
 
 type StreamEvent = { event: string; [key: string]: unknown };
 
 function showEvent(event: StreamEvent) {
-  const { appendToLastMessage, addToolCall, setLastMessageStatus } =
+  const { appendToLastMessage, addToolCall, addAction, setLastMessageStatus } =
     useChatStore.getState();
   if (event.event === 'text_delta') {
     appendToLastMessage(event.content as string);
@@ -19,6 +19,14 @@ function showEvent(event: StreamEvent) {
       id: event.id as string,
       name: event.name as string,
       status: event.status as ToolCall['status'],
+    });
+  } else if (event.event === 'action_requested') {
+    addAction({
+      id: event.id as string,
+      tool: event.tool as string,
+      arguments: event.arguments as Action['arguments'],
+      status: event.status as Action['status'],
+      result: event.result as string | null,
     });
   } else if (event.event === 'error') {
     setLastMessageStatus('incomplete');

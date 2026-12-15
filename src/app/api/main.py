@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.core.exceptions import register_exception_handlers
-from app.api.routes import auth, chat, conversations, health
+from app.api.routes import actions, auth, chat, conversations, health
 from app.core.logging import configure_logging
 
 
@@ -30,6 +30,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
     app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
     app.include_router(conversations.router, prefix="/api/conversations", tags=["conversations"])
+    app.include_router(actions.router, prefix="/api/actions", tags=["actions"])
 
     return app
 

@@ -4,6 +4,7 @@ A turn is two short transactions with the model call between them, so no databas
 connection is held while the model runs.
 """
 
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -15,7 +16,9 @@ from sqlalchemy import func
 from app.core.database.unit_of_work import AsyncUnitOfWork
 from app.core.exceptions import ConflictError, ResourceNotFoundError
 from app.core.models.conversation import TITLE_LENGTH, Conversation, Message, MessageRole, MessageStatus
+from app.core.models.pending_action import PendingAction
 from app.core.repositories.conversation import ConversationRepository
+from app.core.services import actions
 
 TURN_TIMEOUT_SECONDS = 300
 # A reply still running after this lost its process, so it must not block the conversation.
@@ -23,6 +26,8 @@ ORPHANED_AFTER = timedelta(seconds=TURN_TIMEOUT_SECONDS + 60)
 
 HISTORY_LIMIT = 40
 LIST_LIMIT = 100
+
+ACTION_NOTE = "[Added by the app, not written by the user] Current state of an action you asked to run: "
 
 
 @dataclass(frozen=True)
@@ -58,7 +63,7 @@ async def start_turn(user_id: UUID, content: str, conversation_id: UUID | None =
         uow.session.add_all([message, reply])
         conversation.updated_at = func.now()
         await uow.flush()
-        return Turn(conversation.id, reply.id, _to_history([*previous, message]))
+        return Turn(conversation.id, reply.id, [*_to_history(previous), {"role": "user", "content": content}])
 
 
 async def finish_turn(turn: Turn, content: str, tool_calls: list[dict[str, Any]], status: MessageStatus) -> None:
@@ -108,11 +113,26 @@ async def _open_conversation(
 
 
 def _to_history(messages: list[Message]) -> list[dict[str, str]]:
-    """Convert messages to what the model sees.
+    """Convert messages to what the model sees, each followed by its actions and their outcomes.
 
     Providers reject empty messages and a conversation that opens with a reply.
     """
-    history = [{"role": str(message.role), "content": message.content} for message in messages if message.content]
-    while history[0]["role"] != MessageRole.USER:
+    history = []
+    for message in messages:
+        if message.content:
+            history.append({"role": str(message.role), "content": message.content})
+        history += [{"role": "user", "content": ACTION_NOTE + _summarize(action)} for action in message.actions]
+    while history and history[0]["role"] != MessageRole.USER:
         history.pop(0)
     return history
+
+
+def _summarize(action: PendingAction) -> str:
+    """Describe an action to the model as JSON, so a result can't pass itself off as our text."""
+    summary = {
+        "tool": action.tool,
+        "arguments": action.arguments,
+        "status": actions.current_status(action),
+        "result": action.result,
+    }
+    return json.dumps(summary)

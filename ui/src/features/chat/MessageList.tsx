@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Message } from '@/types';
+import { ActionCard } from './ActionCard';
 
 interface MessageListProps {
   messages: Message[];
@@ -7,10 +8,12 @@ interface MessageListProps {
 
 export function MessageList({ messages }: MessageListProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
+  const last = messages.at(-1);
 
+  // Follow new content only. Deciding on an older card must not scroll away from it.
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages.length, last?.content, last?.toolCalls, last?.actions?.length]);
 
   if (messages.length === 0) {
     return (
@@ -60,6 +63,9 @@ export function MessageList({ messages }: MessageListProps) {
                 </p>
               )}
             </div>
+            {msg.actions?.map((action) => (
+              <ActionCard key={action.id} action={action} />
+            ))}
           </div>
         </div>
       ))}

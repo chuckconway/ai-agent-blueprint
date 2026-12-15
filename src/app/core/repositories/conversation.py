@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.models.conversation import Conversation, Message
 from app.core.repositories.base import BaseRepository
@@ -26,6 +27,10 @@ class ConversationRepository(BaseRepository[Conversation]):
         result = await self.session.execute(query.with_for_update() if lock else query)
         return result.scalar_one_or_none()
 
+    async def lock(self, conversation_id: UUID) -> None:
+        """Hold a row lock on a conversation until the transaction ends."""
+        await self.session.execute(select(Conversation.id).where(Conversation.id == conversation_id).with_for_update())
+
     async def list_recent(self, user_id: UUID, limit: int) -> Sequence[Conversation]:
         """Retrieve a user's conversations, most recently used first."""
         query = select(Conversation).where(Conversation.user_id == user_id)
@@ -33,7 +38,7 @@ class ConversationRepository(BaseRepository[Conversation]):
         return result.scalars().all()
 
     async def get_messages(self, conversation_id: UUID, limit: int | None = None) -> list[Message]:
-        """Retrieve the last `limit` messages, or all of them, oldest first."""
-        query = select(Message).where(Message.conversation_id == conversation_id)
+        """Retrieve the last `limit` messages with their actions, or all of them, oldest first."""
+        query = select(Message).options(selectinload(Message.actions)).where(Message.conversation_id == conversation_id)
         result = await self.session.execute(query.order_by(Message.position.desc()).limit(limit))
         return list(reversed(result.scalars().all()))

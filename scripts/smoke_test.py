@@ -2,7 +2,8 @@
 """End-to-end smoke test: build the image, start the stack, and use it like a new user would.
 
 Covers what unit tests cannot: the image builds and boots, migrations apply, login works,
-chat streams a reply, conversations are stored, and the worker runs a job.
+chat streams a reply, conversations are stored, irreversible tools wait for the user,
+and the worker runs a job.
 Then runs the integration tests against the same database. Uses a stub LLM, so no API key is needed.
 Runs in its own compose project, so it leaves a running dev stack and its data alone.
 """
@@ -30,6 +31,7 @@ EXPECTED_REPLY = "Hello from the stub."
 FAIL_TRIGGER = "trigger-provider-failure"
 TOOL_TRIGGER = "trigger-tool-call"  # the stub calls get_current_time for Asia/Tokyo
 HISTORY_TRIGGER = "trigger-history"  # the stub repeats the messages before this one
+ACTION_TRIGGER = "trigger-irreversible-tool"  # the stub calls the tool in tests/smoke/irreversible_tool.py
 SLOW_TRIGGER = "trigger-slow-reply"  # the stub sends "Hello " and then stalls
 STUB_API_KEY = "smoke-secret-key"  # set in docker-compose.smoke.yml
 
@@ -133,6 +135,26 @@ def check_conversations(token: str) -> None:
     expect("conversation continues after a disconnect", reply[-2]["content"], "stub.")
 
 
+def check_confirmation(token: str) -> None:
+    """Have the agent ask for an irreversible action, and check that it runs on confirmation only, once."""
+    read_outbox = ("exec", "-T", "api", "sh", "-c", "cat /tmp/smoke-outbox 2>/dev/null || true")
+    events = stream_chat(ACTION_TRIGGER, token)
+    action = next(e for e in events if e["event"] == "action_requested")
+    expect("card shows every argument", action["arguments"], {"to": "ann@example.com", "body": "Hello"})
+    expect("irreversible tool waits for the user", compose(*read_outbox), "")
+
+    path = f"/api/actions/{action['id']}/confirm"
+    outcome = json.loads(request(path, {}, token))["data"]
+    expect("confirmed action reports its result", (outcome["status"], outcome["result"]),
+           ("done", "Sent to ann@example.com"))  # fmt: skip
+    expect("second confirmation is a 409", status_of(path, {}, token), 409)
+    expect("action ran once", compose(*read_outbox), "ann@example.com: Hello\n")
+
+    conversation_id = events[0]["conversation_id"]
+    reply = stream_chat(HISTORY_TRIGGER, token, conversation_id)
+    expect("model sees the outcome", '"result": "Sent to ann@example.com"' in reply[1]["content"], True)
+
+
 def run_integration_tests() -> None:
     """Run the tests that need a real database against the one the stack just migrated."""
     user, password, name = (os.environ.get(f"POSTGRES_{key}", "app") for key in ("USER", "PASSWORD", "DB"))
@@ -163,6 +185,7 @@ def check_stack() -> None:
     expect("reply uses the tool's result", re.sub(r"\d", "0", text), "The tool said: 0000-00-00 00:00:00 JST")
 
     check_conversations(token)
+    check_confirmation(token)
 
     failed = [e["event"] for e in stream_chat(FAIL_TRIGGER, token)]
     expect("provider failure is reported as an error event", failed, ["conversation", "error", "done"])
