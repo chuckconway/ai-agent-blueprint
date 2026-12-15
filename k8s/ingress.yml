@@ -18,7 +18,8 @@
 #     # Nginx ingress controller
 #     kubernetes.io/ingress.class: nginx
 #     nginx.ingress.kubernetes.io/proxy-body-size: "10m"
-#     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+#     # A reply can go quiet while a tool runs, and may take up to 5 minutes
+#     nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
 #     # Uncomment for cert-manager TLS
 #     # cert-manager.io/cluster-issuer: letsencrypt-prod
 # spec:

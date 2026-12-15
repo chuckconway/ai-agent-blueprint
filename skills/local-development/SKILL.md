@@ -75,7 +75,8 @@ cp env.example .env
 
 For local development:
 - `DEBUG=true` — enables debug logging and detailed error responses
-- `AUTH_PROVIDER=dev` — bypasses real authentication (any email works)
+- `ENVIRONMENT=development` — allows the published login and secret; the API refuses them in production
+- `AUTH_PROVIDER=dev` — log in with `dev@example.com` / `dev`
 - Database/Redis URLs point to localhost (Docker exposes the ports)
 
 ## Common Troubleshooting

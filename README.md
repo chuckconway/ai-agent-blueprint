@@ -182,7 +182,7 @@ The blueprint is opinionated but not rigid. Here's what you'll change as you bui
 | Add data models | `src/app/core/models/` | Products, orders, documents — whatever your app needs |
 | Add API endpoints | `src/app/api/routes/` | New endpoints for your frontend |
 | Add background jobs | `src/app/worker/tasks/` | Nightly reports, data sync, document processing |
-| Switch authentication | `.env` → `AUTH_PROVIDER=google` | Google sign-in for real users |
+| Add a real login | `src/app/api/auth/factory.py` | Your own email and password check. Google or Okta also need redirect routes in `src/app/api/routes/auth.py`. Only a development login is included, and the API refuses to use it in production |
 | Switch AI provider | `.env` → `LLM_PROVIDER=openai` | Change with one line, no code changes |
 
 <details>

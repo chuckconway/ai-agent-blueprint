@@ -26,6 +26,7 @@ services:
     volumes: !override
       - ./tests/smoke/irreversible_tool.py:/app/src/app/agent/tools/smoke_irreversible_tool.py:ro
     environment: &stub-llm
+      ENVIRONMENT: development
       AUTH_PROVIDER: dev
       LLM_PROVIDER: anthropic
       ANTHROPIC_API_KEY: smoke-secret-key

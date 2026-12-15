@@ -450,6 +450,8 @@ All environment variables are documented in `env.example` at the project root. C
 
 Key categories: app configuration, database/Redis, authentication, LLM providers.
 
+`ENVIRONMENT` defaults to `production`, where `app.api.core.safety` refuses to start the API with a published login or a weak secret. Add any new setting that is only safe locally to that check.
+
 ## Server & Infrastructure
 
 <!-- Fill in when you deploy -->
