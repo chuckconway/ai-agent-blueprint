@@ -1,6 +1,7 @@
 """Conversation storage against a real, migrated database. Run by scripts/smoke_test.py."""
 
 import asyncio
+import itertools
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -10,6 +11,7 @@ from app.core.database.unit_of_work import AsyncUnitOfWork
 from app.core.exceptions import ConflictError, ResourceNotFoundError
 from app.core.models.conversation import Message, MessageStatus
 from app.core.services.conversations import (
+    HISTORY_BLOCK,
     HISTORY_LIMIT,
     ORPHANED_AFTER,
     finish_turn,
@@ -44,19 +46,24 @@ async def test_next_turn_sees_the_conversation_so_far() -> None:
     ]
 
 
-async def test_long_history_is_cut_to_start_with_a_user_message() -> None:
+async def test_long_history_is_cut_in_blocks_so_the_start_stays_cached() -> None:
     user = await create_user()
     conversation = await exchange(user, "0", "reply 0")
+    histories = []
     for number in range(1, HISTORY_LIMIT):
-        await exchange(user, str(number), f"reply {number}", conversation)
+        turn = await start_turn(user, str(number), conversation)
+        await finish_turn(turn, f"reply {number}", [], MessageStatus.COMPLETE)
+        histories.append(turn.history)
 
-    turn = await start_turn(user, "last", conversation)
-
-    assert len(turn.history) <= HISTORY_LIMIT
-    assert turn.history[0]["role"] == "user"
-    assert turn.history[-2:] == [
-        {"role": "assistant", "content": f"reply {HISTORY_LIMIT - 1}"},
-        {"role": "user", "content": "last"},
+    pairs = list(itertools.pairwise(histories))
+    changed = [later for earlier, later in pairs if later[: len(earlier)] != earlier]
+    assert len(changed) == HISTORY_LIMIT / HISTORY_BLOCK  # one per block, not one per turn
+    assert all(history[0]["role"] == "user" for history in histories)
+    assert max(map(len, histories)) < HISTORY_LIMIT
+    assert min(map(len, changed)) == HISTORY_LIMIT - HISTORY_BLOCK + 1
+    assert histories[-1][-2:] == [
+        {"role": "assistant", "content": f"reply {HISTORY_LIMIT - 2}"},
+        {"role": "user", "content": str(HISTORY_LIMIT - 1)},
     ]
 
 

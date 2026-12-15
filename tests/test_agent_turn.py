@@ -30,7 +30,7 @@ class FakeAdapter:
     def __init__(self, events: list[StreamEvent], error: Exception | None = None, hang: bool = False) -> None:
         self.events, self.error, self.hang = events, error, hang
 
-    async def stream(self, messages: Any, tools: Any) -> AsyncGenerator[StreamEvent]:
+    async def stream(self, system_prompt: str, messages: Any, tools: Any) -> AsyncGenerator[StreamEvent]:
         for event in self.events:
             yield event
         if self.error:

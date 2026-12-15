@@ -15,9 +15,13 @@ class RuntimeAdapter(Protocol):
     An adapter runs the whole turn, including any tool calls the model makes. It must
     call tools through `app.agent.tools.execution.guarded`.
 
+    It should let the provider cache the unchanged start of each request, and log
+    `llm_usage` with the cached tokens, so that a broken cache shows.
     """
 
-    def stream(self, messages: Sequence[ChatMessage], tools: Sequence[ToolDefinition]) -> AsyncGenerator[StreamEvent]:
+    def stream(
+        self, system_prompt: str, messages: Sequence[ChatMessage], tools: Sequence[ToolDefinition]
+    ) -> AsyncGenerator[StreamEvent]:
         """Run a turn and yield text and tool events as they happen.
 
         Takes the conversation as `{"role", "content"}` messages, oldest first.

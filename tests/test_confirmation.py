@@ -26,7 +26,9 @@ TURN = Turn(
 class ToolCallingAdapter:
     """Calls every tool once, the way a real adapter does."""
 
-    async def stream(self, messages: Any, tools: list[ToolDefinition]) -> AsyncGenerator[StreamEvent]:
+    async def stream(
+        self, system_prompt: str, messages: Any, tools: list[ToolDefinition]
+    ) -> AsyncGenerator[StreamEvent]:
         for tool in tools:
             yield StreamEvent("tool_call_started", {"id": tool.name, "name": tool.name, "status": "running"})
             answer = await guarded(tool)()
