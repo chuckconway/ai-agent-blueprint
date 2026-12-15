@@ -53,7 +53,6 @@ Push to main -> Promote image -> Deploy to production
 |-------------|---------|-------------|
 | Anthropic API | LLM provider (Claude) | API key |
 | OpenAI API | LLM provider (GPT) | API key |
-| Google OAuth | User authentication | OAuth 2.0 |
 | <!-- Add more --> | | |
 
 ## Data Flow
@@ -75,7 +74,7 @@ API enqueues task -> Redis -> SAQ Worker -> Application Service -> Database
 ### Authentication
 
 ```
-Browser -> /api/auth/login -> OAuth Provider -> Callback -> JWT issued -> Cookie set
+Browser -> /api/auth/login -> AuthProvider -> JWT issued -> sent as a Bearer token
 ```
 
 ## Key Data Stores

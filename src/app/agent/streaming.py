@@ -11,6 +11,9 @@ from fastapi.responses import StreamingResponse
 
 logger = structlog.get_logger()
 
+# Without these, a proxy such as nginx can hold the reply back and deliver it all at once.
+STREAM_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+
 
 @dataclass
 class StreamEvent:
@@ -46,4 +49,4 @@ def sse_stream(events: AsyncGenerator[StreamEvent]) -> StreamingResponse:
             yield 'data: {"event": "error", "message": "Failed to get a response"}\n\n'
         yield 'data: {"event": "done"}\n\n'
 
-    return StreamingResponse(generate(), media_type="text/event-stream")
+    return StreamingResponse(generate(), media_type="text/event-stream", headers=STREAM_HEADERS)

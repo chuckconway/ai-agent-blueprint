@@ -19,8 +19,11 @@ data:
   # Redis connection
   REDIS_URL: "redis://redis:6379/0"
 
-  # Authentication provider (e.g., jwt, oauth)
-  AUTH_PROVIDER: "jwt"
+  # The API refuses to start in production without a real login and a strong JWT_SECRET_KEY
+  ENVIRONMENT: "production"
+
+  # Your login, once you have added it to src/app/api/auth/factory.py
+  AUTH_PROVIDER: "REPLACE_ME"
 
   # LLM configuration — change to match your preferred provider and model
   LLM_PROVIDER: "anthropic"        # Options: anthropic, openai, google
