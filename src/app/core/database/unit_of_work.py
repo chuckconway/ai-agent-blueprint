@@ -24,14 +24,15 @@ class AsyncUnitOfWork:
         exc_type: type[BaseException] | None,
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
-    ) -> bool:
+    ) -> None:
         """Commit on success, rollback on exception, then close the session."""
-        if exc_type:
-            await self.session.rollback()
-        else:
-            await self.session.commit()
-        await self.session.close()
-        return False
+        try:
+            if exc_type:
+                await self.session.rollback()
+            else:
+                await self.session.commit()
+        finally:
+            await self.session.close()
 
     async def flush(self) -> None:
         """Flush pending changes to get generated IDs without committing."""

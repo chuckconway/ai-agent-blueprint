@@ -10,12 +10,10 @@ from agno.run.agent import (
     RunCompletedEvent,
     RunContentEvent,
     RunErrorEvent,
-    RunOutput,
     ToolCallCompletedEvent,
     ToolCallErrorEvent,
     ToolCallStartedEvent,
 )
-from agno.run.base import RunStatus
 
 from app.agent.adapters.agno.adapter import AgnoAdapter
 from app.core.config import Settings
@@ -53,17 +51,6 @@ async def test_stream_raises_when_the_provider_fails(monkeypatch: pytest.MonkeyP
 
     with pytest.raises(ExternalServiceError):
         _ = [event async for event in adapter.stream(MESSAGES, [])]
-
-
-@pytest.mark.unit
-async def test_invoke_raises_instead_of_returning_the_error_as_a_reply(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def fail(*args: Any, **kwargs: Any) -> RunOutput:
-        return RunOutput(content="overloaded", status=RunStatus.error)
-
-    monkeypatch.setattr(AgnoAgent, "arun", fail)
-
-    with pytest.raises(ExternalServiceError):
-        await AgnoAdapter(Settings(anthropic_api_key="test")).invoke(MESSAGES, [])
 
 
 @pytest.mark.unit

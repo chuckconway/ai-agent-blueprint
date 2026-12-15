@@ -1,0 +1,118 @@
+"""Stores conversations, one turn at a time.
+
+A turn is two short transactions with the model call between them, so no database
+connection is held while the model runs.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import func
+
+from app.core.database.unit_of_work import AsyncUnitOfWork
+from app.core.exceptions import ConflictError, ResourceNotFoundError
+from app.core.models.conversation import TITLE_LENGTH, Conversation, Message, MessageRole, MessageStatus
+from app.core.repositories.conversation import ConversationRepository
+
+TURN_TIMEOUT_SECONDS = 300
+# A reply still running after this lost its process, so it must not block the conversation.
+ORPHANED_AFTER = timedelta(seconds=TURN_TIMEOUT_SECONDS + 60)
+
+HISTORY_LIMIT = 40
+LIST_LIMIT = 100
+
+
+@dataclass(frozen=True)
+class Turn:
+    """A user message waiting for its reply."""
+
+    conversation_id: UUID
+    reply_id: UUID
+    history: list[dict[str, str]]  # what the model sees, ending with the new message
+
+
+async def start_turn(user_id: UUID, content: str, conversation_id: UUID | None = None) -> Turn:
+    """Store a user's message and an empty reply for the agent to fill in.
+
+    Creates a conversation if no ID is given. Raises ResourceNotFoundError if the user
+    has no such conversation, and ConflictError if it is still waiting for a reply.
+    """
+    async with AsyncUnitOfWork() as uow:
+        repo = ConversationRepository(uow.session)
+        conversation = await _open_conversation(repo, user_id, content, conversation_id)
+        previous = await repo.get_messages(conversation.id, HISTORY_LIMIT - 1)
+        if previous and current_status(previous[-1]) is MessageStatus.RUNNING:
+            raise ConflictError("Wait for the current reply to finish")
+        position = previous[-1].position + 1 if previous else 0
+        message = Message(conversation_id=conversation.id, position=position, role=MessageRole.USER, content=content)
+        reply = Message(
+            conversation_id=conversation.id,
+            position=position + 1,
+            role=MessageRole.ASSISTANT,
+            content="",
+            status=MessageStatus.RUNNING,
+        )
+        uow.session.add_all([message, reply])
+        conversation.updated_at = func.now()
+        await uow.flush()
+        return Turn(conversation.id, reply.id, _to_history([*previous, message]))
+
+
+async def finish_turn(turn: Turn, content: str, tool_calls: list[dict[str, Any]], status: MessageStatus) -> None:
+    """Store the agent's reply, whether or not it was completed."""
+    async with AsyncUnitOfWork() as uow:
+        reply = await uow.session.get_one(Message, turn.reply_id)
+        reply.content = content
+        reply.tool_calls = tool_calls
+        reply.status = status
+
+
+async def list_conversations(user_id: UUID) -> Sequence[Conversation]:
+    """Return a user's latest conversations, most recently used first."""
+    async with AsyncUnitOfWork() as uow:
+        return await ConversationRepository(uow.session).list_recent(user_id, LIST_LIMIT)
+
+
+async def get_conversation(user_id: UUID, conversation_id: UUID) -> tuple[Conversation, list[Message]]:
+    """Return a user's conversation and all its messages, or raise ResourceNotFoundError."""
+    async with AsyncUnitOfWork() as uow:
+        repo = ConversationRepository(uow.session)
+        conversation = await repo.get_owned(conversation_id, user_id)
+        if conversation is None:
+            raise ResourceNotFoundError("Conversation not found")
+        return conversation, await repo.get_messages(conversation_id)
+
+
+def current_status(message: Message) -> MessageStatus:
+    """Return a message's status, counting an orphaned reply as incomplete."""
+    status = MessageStatus(message.status)
+    if status is MessageStatus.RUNNING and datetime.now(UTC) - message.created_at > ORPHANED_AFTER:
+        return MessageStatus.INCOMPLETE
+    return status
+
+
+async def _open_conversation(
+    repo: ConversationRepository, user_id: UUID, content: str, conversation_id: UUID | None
+) -> Conversation:
+    """Create a conversation, or lock an existing one so its turns can't overlap."""
+    if conversation_id is None:
+        title = " ".join(content.split())[:TITLE_LENGTH]
+        return await repo.create(Conversation(user_id=user_id, title=title))
+    conversation = await repo.get_owned(conversation_id, user_id, lock=True)
+    if conversation is None:
+        raise ResourceNotFoundError("Conversation not found")
+    return conversation
+
+
+def _to_history(messages: list[Message]) -> list[dict[str, str]]:
+    """Convert messages to what the model sees.
+
+    Providers reject empty messages and a conversation that opens with a reply.
+    """
+    history = [{"role": str(message.role), "content": message.content} for message in messages if message.content]
+    while history[0]["role"] != MessageRole.USER:
+        history.pop(0)
+    return history

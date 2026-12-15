@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from typing import Any, Protocol
+from uuid import UUID
 
 
 @dataclass
@@ -9,7 +10,7 @@ class AgentRequest:
     """Represents an incoming agent request."""
 
     message: str
-    conversation_id: str | None = None
+    conversation_id: UUID | None = None
     user_id: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -58,6 +59,11 @@ class InterceptorPipeline:
     def add_response_interceptor(self, interceptor: ResponseInterceptor) -> None:
         """Add a response interceptor to the end of the chain."""
         self._response_interceptors.append(interceptor)
+
+    @property
+    def has_response_interceptors(self) -> bool:
+        """Whether replies must be complete before they can be sent."""
+        return bool(self._response_interceptors)
 
     async def process_request(self, request: AgentRequest) -> AgentRequest:
         """Run the request through all registered request interceptors."""

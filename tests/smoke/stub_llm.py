@@ -4,12 +4,16 @@ Speaks the real wire format (JSON and SSE). Standard library only: it runs in a 
 """
 
 import json
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 9000
 REPLY_CHUNKS = ["Hello ", "from the ", "stub."]
 FAIL_TRIGGER = "trigger-provider-failure"
 TOOL_TRIGGER = "trigger-tool-call"
+HISTORY_TRIGGER = "trigger-history"
+SLOW_TRIGGER = "trigger-slow-reply"
+SLOW_SECONDS = 15
 
 
 def message(content: list[dict], stop_reason: str | None) -> dict:
@@ -27,11 +31,14 @@ def message(content: list[dict], stop_reason: str | None) -> dict:
 
 
 def reply_to(request: dict) -> tuple[dict, str]:
-    """Choose a content block and stop reason: call a tool, report its result, or just reply."""
+    """Choose a content block and stop reason: call a tool, report its result, repeat the chat, or just reply."""
     last = request["messages"][-1]["content"]
     for block in last if isinstance(last, list) else []:
         if block["type"] == "tool_result":
             return {"type": "text", "text": f"The tool said: {block['content']}"}, "end_turn"
+    if HISTORY_TRIGGER in json.dumps(last):
+        texts = [block["text"] for turn in request["messages"][:-1] for block in turn["content"]]
+        return {"type": "text", "text": " | ".join(texts)}, "end_turn"
     if TOOL_TRIGGER in json.dumps(last):
         call = {"name": "get_current_time", "input": {"timezone": "Asia/Tokyo"}}
         return {"type": "tool_use", "id": "call_1", **call}, "tool_use"
@@ -71,25 +78,29 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         """Reply with the canned message, or a 400 when the prompt asks for a failure."""
         raw = self.rfile.read(int(self.headers["Content-Length"]))
-        if FAIL_TRIGGER.encode() in raw:
+        request = json.loads(raw)
+        last = json.dumps(request["messages"][-1])
+        if FAIL_TRIGGER in last:
             error = {"type": "error", "error": {"type": "invalid_request_error", "message": "stub failure"}}
             self._send(400, "application/json", json.dumps(error).encode())
             return
-        request = json.loads(raw)
         block, stop_reason = reply_to(request)
         if request.get("stream"):
             events = stream_events(block, stop_reason)
-            body = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
-            self._send(200, "text/event-stream", body.encode())
+            chunks = [f"event: {e['type']}\ndata: {json.dumps(e)}\n\n".encode() for e in events]
+            self._send(200, "text/event-stream", *chunks, pause_after=3 if SLOW_TRIGGER in last else None)
         else:
             self._send(200, "application/json", json.dumps(message([block], stop_reason)).encode())
 
-    def _send(self, status: int, content_type: str, body: bytes) -> None:
+    def _send(self, status: int, content_type: str, *chunks: bytes, pause_after: int | None = None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(sum(map(len, chunks))))
         self.end_headers()
-        self.wfile.write(body)
+        for number, chunk in enumerate(chunks, start=1):
+            self.wfile.write(chunk)
+            if number == pause_after:
+                time.sleep(SLOW_SECONDS)
 
 
 if __name__ == "__main__":

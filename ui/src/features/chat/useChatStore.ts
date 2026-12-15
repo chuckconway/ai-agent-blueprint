@@ -2,53 +2,75 @@ import { create } from 'zustand';
 import type { Message, ToolCall } from '@/types';
 
 interface ChatState {
+  /** The open conversation, or null for a new one. */
+  conversationId: string | null;
   messages: Message[];
-  isStreaming: boolean;
+  /** Changes each time another conversation is opened, so late events for the old one can be dropped. */
+  viewId: number;
+  openConversation: (id: string | null) => void;
+  setConversationId: (id: string) => void;
+  setMessages: (messages: Message[]) => void;
   addMessage: (msg: Message) => void;
   appendToLastMessage: (content: string) => void;
+  setLastMessageStatus: (status: Message['status']) => void;
   addToolCall: (toolCall: ToolCall) => void;
-  setStreaming: (streaming: boolean) => void;
-  clearMessages: () => void;
+}
+
+function updateLast(
+  messages: Message[],
+  update: (last: Message) => Message,
+): Message[] {
+  return messages.map((message, i) =>
+    i === messages.length - 1 ? update(message) : message,
+  );
+}
+
+function upsertToolCall(
+  toolCalls: ToolCall[] = [],
+  toolCall: ToolCall,
+): ToolCall[] {
+  return toolCalls.some((tc) => tc.id === toolCall.id)
+    ? toolCalls.map((tc) => (tc.id === toolCall.id ? toolCall : tc))
+    : [...toolCalls, toolCall];
 }
 
 export const useChatStore = create<ChatState>((set) => ({
+  conversationId: null,
   messages: [],
-  isStreaming: false,
+  viewId: 0,
+
+  openConversation: (id) =>
+    set((state) => ({
+      conversationId: id,
+      messages: [],
+      viewId: state.viewId + 1,
+    })),
+
+  setConversationId: (id) => set({ conversationId: id }),
+
+  setMessages: (messages) => set({ messages }),
 
   addMessage: (msg) =>
     set((state) => ({ messages: [...state.messages, msg] })),
 
   appendToLastMessage: (content) =>
-    set((state) => {
-      const messages = [...state.messages];
-      const last = messages[messages.length - 1];
-      if (last) {
-        messages[messages.length - 1] = {
-          ...last,
-          content: last.content + content,
-        };
-      }
-      return { messages };
-    }),
+    set((state) => ({
+      messages: updateLast(state.messages, (last) => ({
+        ...last,
+        content: last.content + content,
+      })),
+    })),
+
+  setLastMessageStatus: (status) =>
+    set((state) => ({
+      messages: updateLast(state.messages, (last) => ({ ...last, status })),
+    })),
 
   addToolCall: (toolCall) =>
-    set((state) => {
-      const messages = [...state.messages];
-      const last = messages[messages.length - 1];
-      if (last) {
-        const toolCalls = [...(last.toolCalls || [])];
-        const existing = toolCalls.findIndex((tc) => tc.id === toolCall.id);
-        if (existing >= 0) {
-          toolCalls[existing] = toolCall;
-        } else {
-          toolCalls.push(toolCall);
-        }
-        messages[messages.length - 1] = { ...last, toolCalls };
-      }
-      return { messages };
-    }),
-
-  setStreaming: (streaming) => set({ isStreaming: streaming }),
-
-  clearMessages: () => set({ messages: [] }),
+    set((state) => ({
+      messages: updateLast(state.messages, (last) => ({
+        ...last,
+        toolCalls: upsertToolCall(last.toolCalls, toolCall),
+      })),
+    })),
 }));

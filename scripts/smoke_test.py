@@ -2,7 +2,8 @@
 """End-to-end smoke test: build the image, start the stack, and use it like a new user would.
 
 Covers what unit tests cannot: the image builds and boots, migrations apply, login works,
-chat streams a reply, and the worker runs a job. Uses a stub LLM, so no API key is needed.
+chat streams a reply, conversations are stored, and the worker runs a job.
+Then runs the integration tests against the same database. Uses a stub LLM, so no API key is needed.
 Runs in its own compose project, so it leaves a running dev stack and its data alone.
 """
 
@@ -11,11 +12,16 @@ import os
 import re
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
+import uuid
+from http.client import HTTPResponse
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).parent.parent
 API_URL = f"http://127.0.0.1:{os.environ.get('SMOKE_API_PORT', '18000')}"
+DB_ADDRESS = f"127.0.0.1:{os.environ.get('SMOKE_DB_PORT', '15432')}"
 COMPOSE = [
     "docker", "compose", "-p", "blueprint-smoke",
     "-f", "docker-compose.yml", "-f", "docker-compose.smoke.yml",
@@ -23,6 +29,8 @@ COMPOSE = [
 EXPECTED_REPLY = "Hello from the stub."
 FAIL_TRIGGER = "trigger-provider-failure"
 TOOL_TRIGGER = "trigger-tool-call"  # the stub calls get_current_time for Asia/Tokyo
+HISTORY_TRIGGER = "trigger-history"  # the stub repeats the messages before this one
+SLOW_TRIGGER = "trigger-slow-reply"  # the stub sends "Hello " and then stalls
 STUB_API_KEY = "smoke-secret-key"  # set in docker-compose.smoke.yml
 
 # Runs inside the API container, through the same enqueue() the application uses.
@@ -52,14 +60,28 @@ def compose(*args: str, check: bool = True) -> str:
     return result.stdout
 
 
-def request(path: str, body: dict | None = None, token: str | None = None) -> str:
-    """Call the API and return the raw response body. Raises on HTTP errors."""
+def open_request(path: str, body: dict | None = None, token: str | None = None) -> HTTPResponse:
+    """Call the API and return the open response. Raises on HTTP errors."""
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     data = json.dumps(body).encode() if body is not None else None
-    with urllib.request.urlopen(urllib.request.Request(API_URL + path, data, headers), timeout=30) as response:
+    return urllib.request.urlopen(urllib.request.Request(API_URL + path, data, headers), timeout=30)
+
+
+def request(path: str, body: dict | None = None, token: str | None = None) -> str:
+    """Call the API and return the raw response body. Raises on HTTP errors."""
+    with open_request(path, body, token) as response:
         return response.read().decode()
+
+
+def status_of(path: str, body: dict | None, token: str) -> int:
+    """Call the API and return the HTTP status."""
+    try:
+        with open_request(path, body, token) as response:
+            return response.status
+    except urllib.error.HTTPError as exc:
+        return exc.code
 
 
 def expect(name: str, actual: object, expected: object) -> None:
@@ -69,10 +91,53 @@ def expect(name: str, actual: object, expected: object) -> None:
     print(f"  PASS  {name}")
 
 
-def stream_chat(message: str, token: str) -> list[dict]:
+def stream_chat(message: str, token: str, conversation_id: str | None = None) -> list[dict]:
     """Send a message to the streaming endpoint and return its events."""
-    raw = request("/api/chat/stream", {"message": message}, token)
+    raw = request("/api/chat/stream", {"message": message, "conversation_id": conversation_id}, token)
     return [json.loads(line.removeprefix("data: ")) for line in raw.splitlines() if line.startswith("data: ")]
+
+
+def stored_messages(conversation_id: str, token: str) -> list[tuple[str, str, str]]:
+    """Load a conversation as (role, content, status)."""
+    conversation = json.loads(request(f"/api/conversations/{conversation_id}", token=token))["data"]
+    return [(message["role"], message["content"], message["status"]) for message in conversation["messages"]]
+
+
+def check_conversations(token: str) -> None:
+    """Continue a conversation, lose the connection halfway through a reply, and continue again."""
+    conversation_id = stream_chat("my first message", token)[0]["conversation_id"]
+    stream_chat(HISTORY_TRIGGER, token, conversation_id)
+    history = f"my first message | {EXPECTED_REPLY}"
+    stored = stored_messages(conversation_id, token)
+    expect("model sees the earlier messages", stored[3], ("assistant", history, "complete"))
+    expect("conversation is stored", stored[:2], [
+        ("user", "my first message", "complete"), ("assistant", EXPECTED_REPLY, "complete"),
+    ])  # fmt: skip
+    listed = json.loads(request("/api/conversations/", token=token))["data"][0]
+    expect("conversation is listed", listed, {"id": conversation_id, "title": "my first message"})
+
+    missing = {"message": "hi", "conversation_id": str(uuid.uuid4())}
+    expect("unknown conversation is a 404", status_of("/api/chat/stream", missing, token), 404)
+
+    body = {"message": SLOW_TRIGGER, "conversation_id": conversation_id}
+    with open_request("/api/chat/stream", body, token) as response:
+        while b"Hello" not in response.readline():
+            pass
+        expect("second message during a reply is a 409", status_of("/api/chat/stream", body, token), 409)
+    deadline = time.monotonic() + 5  # well before the stub would finish by itself
+    while stored_messages(conversation_id, token)[-1][2] == "running" and time.monotonic() < deadline:
+        time.sleep(0.1)
+    partial = ("assistant", "Hello ", "incomplete")
+    expect("reply cut off by a disconnect is stored", stored_messages(conversation_id, token)[-1], partial)
+    reply = stream_chat("still there?", token, conversation_id)
+    expect("conversation continues after a disconnect", reply[-2]["content"], "stub.")
+
+
+def run_integration_tests() -> None:
+    """Run the tests that need a real database against the one the stack just migrated."""
+    user, password, name = (os.environ.get(f"POSTGRES_{key}", "app") for key in ("USER", "PASSWORD", "DB"))
+    env = {**os.environ, "DATABASE_URL": f"postgresql+asyncpg://{user}:{password}@{DB_ADDRESS}/{name}"}
+    subprocess.run(["uv", "run", "pytest", "-q", "-m", "integration"], cwd=PROJECT_ROOT, env=env, check=True)
 
 
 def check_stack() -> None:
@@ -97,8 +162,10 @@ def check_stack() -> None:
     text = "".join(e["content"] for e in events if e["event"] == "text_delta")
     expect("reply uses the tool's result", re.sub(r"\d", "0", text), "The tool said: 0000-00-00 00:00:00 JST")
 
+    check_conversations(token)
+
     failed = [e["event"] for e in stream_chat(FAIL_TRIGGER, token)]
-    expect("provider failure is reported as an error event", failed, ["error", "done"])
+    expect("provider failure is reported as an error event", failed, ["conversation", "error", "done"])
     logs = compose("logs", "--no-log-prefix", "api")
     expect("provider failure is logged", "agent_stream_failed" in logs, True)
     expect("API key stays out of the logs", STUB_API_KEY in logs, False)
@@ -116,6 +183,7 @@ def main() -> int:
     try:
         compose("up", "--detach", "--build", "--wait", "--wait-timeout", "180", "api", "worker")
         check_stack()
+        run_integration_tests()
     except (AssertionError, OSError, subprocess.CalledProcessError) as exc:
         print(f"  FAIL  {exc}")
         print(compose("logs", "--tail", "60", check=False))

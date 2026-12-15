@@ -1,43 +1,70 @@
+import { useNavigate } from 'react-router-dom';
 import { api } from '@shared/services/api';
 import type { ToolCall } from '@/types';
 import { useChatStore } from './useChatStore';
+import { useConversationList } from './useConversationList';
+
+type StreamEvent = { event: string; [key: string]: unknown };
+
+function showEvent(event: StreamEvent) {
+  const { appendToLastMessage, addToolCall, setLastMessageStatus } =
+    useChatStore.getState();
+  if (event.event === 'text_delta') {
+    appendToLastMessage(event.content as string);
+  } else if (
+    event.event === 'tool_call_started' ||
+    event.event === 'tool_call_completed'
+  ) {
+    addToolCall({
+      id: event.id as string,
+      name: event.name as string,
+      status: event.status as ToolCall['status'],
+    });
+  } else if (event.event === 'error') {
+    setLastMessageStatus('incomplete');
+  }
+}
 
 export function useChat() {
-  const { messages, addMessage, appendToLastMessage, addToolCall, setStreaming, isStreaming } =
-    useChatStore();
+  const navigate = useNavigate();
+  const messages = useChatStore((s) => s.messages);
 
   const sendMessage = async (content: string) => {
-    addMessage({ role: 'user', content });
-    addMessage({ role: 'assistant', content: '', toolCalls: [] });
-    setStreaming(true);
+    const store = useChatStore.getState();
+    const { conversationId, viewId } = store;
+    // The user can open another conversation while this reply is still streaming.
+    const isOpen = () => useChatStore.getState().viewId === viewId;
+    const { refresh } = useConversationList.getState();
 
+    store.addMessage({ role: 'user', content, status: 'complete' });
+    store.addMessage({ role: 'assistant', content: '', status: 'running' });
     try {
       for await (const event of api.stream('/chat/stream', {
         message: content,
+        conversation_id: conversationId,
       })) {
-        if (event.event === 'text_delta') {
-          appendToLastMessage(event.content as string);
-        } else if (
-          event.event === 'tool_call_started' ||
-          event.event === 'tool_call_completed'
-        ) {
-          addToolCall({
-            id: event.id as string,
-            name: event.name as string,
-            status: event.status as ToolCall['status'],
-          });
-        } else if (event.event === 'error') {
-          throw new Error(event.message as string);
-        } else if (event.event === 'done') {
-          break;
+        if (event.event === 'conversation') {
+          refresh();
+          if (!conversationId && isOpen()) {
+            const id = event.conversation_id as string;
+            store.setConversationId(id);
+            navigate(`/c/${id}`, { replace: true });
+          }
+        } else if (isOpen()) {
+          showEvent(event);
         }
       }
     } catch {
-      appendToLastMessage('\n\n[Error: Failed to get response]');
-    } finally {
-      setStreaming(false);
+      if (isOpen()) store.setLastMessageStatus('incomplete');
+    }
+    if (isOpen() && useChatStore.getState().messages.at(-1)?.status === 'running') {
+      store.setLastMessageStatus('complete');
     }
   };
 
-  return { messages, sendMessage, isStreaming };
+  return {
+    messages,
+    sendMessage,
+    isStreaming: messages.at(-1)?.status === 'running',
+  };
 }

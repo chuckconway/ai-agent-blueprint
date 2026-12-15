@@ -1,8 +1,9 @@
 # Overrides for scripts/smoke_test.py: the built image as shipped (no source mount),
-# a stub LLM instead of a provider, and no host ports except the API's.
+# a stub LLM instead of a provider, and only the API and the database on host ports.
 services:
   postgres:
-    ports: !reset []
+    ports: !override
+      - "127.0.0.1:${SMOKE_DB_PORT:-15432}:5432"
 
   redis:
     ports: !reset []

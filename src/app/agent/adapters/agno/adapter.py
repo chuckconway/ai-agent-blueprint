@@ -1,6 +1,6 @@
 """Agno SDK adapter implementation for LLM interactions."""
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, Sequence
 from typing import Any
 
 from agno.agent import Agent as AgnoAgent
@@ -17,11 +17,9 @@ from agno.run.agent import (
     ToolCallCompletedEvent,
     ToolCallStartedEvent,
 )
-from agno.run.base import RunStatus
 from agno.tools.function import Function
 
 from app.agent.adapters.base import ChatMessage
-from app.agent.interceptors import AgentResponse
 from app.agent.streaming import StreamEvent
 from app.agent.tools import ToolDefinition
 from app.agent.tools.execution import guarded
@@ -74,22 +72,9 @@ class AgnoAdapter:
             telemetry=False,
         )
 
-    async def invoke(self, messages: Sequence[ChatMessage], tools: Sequence[ToolDefinition]) -> AgentResponse:
-        """Run a turn and return the complete response."""
-        response = await self._create_agent(tools).arun(_to_agno_messages(messages))
-
-        # Agno reports provider failures as a normal result whose content is the error text.
-        if response.status == RunStatus.error:
-            raise ExternalServiceError("LLM provider request failed", detail=str(response.content))
-
-        return AgentResponse(
-            message=response.content or "",
-            tool_calls=[_describe_call(call) for call in response.tools or []],
-        )
-
     async def stream(
         self, messages: Sequence[ChatMessage], tools: Sequence[ToolDefinition]
-    ) -> AsyncIterator[StreamEvent]:
+    ) -> AsyncGenerator[StreamEvent]:
         """Run a turn and yield text and tool events as they happen."""
         run = self._create_agent(tools).arun(_to_agno_messages(messages), stream=True, stream_events=True)
         async for event in run:
