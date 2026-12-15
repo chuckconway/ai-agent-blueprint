@@ -32,6 +32,8 @@ FAIL_TRIGGER = "trigger-provider-failure"
 TOOL_TRIGGER = "trigger-tool-call"  # the stub calls get_current_time for Asia/Tokyo
 HISTORY_TRIGGER = "trigger-history"  # the stub repeats the messages before this one
 ACTION_TRIGGER = "trigger-irreversible-tool"  # the stub calls the tool in tests/smoke/irreversible_tool.py
+LIST_TRIGGER = "trigger-list-conversations"  # the stub calls list_conversations
+DELETE_TRIGGER = "trigger-delete "  # the stub calls delete_conversation with the JSON that follows
 SLOW_TRIGGER = "trigger-slow-reply"  # the stub sends "Hello " and then stalls
 STUB_API_KEY = "smoke-secret-key"  # set in docker-compose.smoke.yml
 
@@ -155,6 +157,21 @@ def check_confirmation(token: str) -> None:
     expect("model sees the outcome", '"result": "Sent to ann@example.com"' in reply[1]["content"], True)
 
 
+def check_tools_know_the_user(token: str) -> None:
+    """Have the agent list the user's conversations, and delete the one it is in."""
+    events = stream_chat(LIST_TRIGGER, token)
+    conversation = {"conversation_id": events[0]["conversation_id"], "title": LIST_TRIGGER}
+    text = "".join(e["content"] for e in events if e["event"] == "text_delta")
+    expect("tool sees the user's conversations", json.dumps(conversation) in text, True)
+
+    events = stream_chat(DELETE_TRIGGER + json.dumps(conversation), token, conversation["conversation_id"])
+    action = next(e for e in events if e["event"] == "action_requested")
+    outcome = json.loads(request(f"/api/actions/{action['id']}/confirm", {}, token))["data"]
+    expect("conversation can delete itself", (outcome["status"], outcome["result"]), ("done", "Conversation deleted"))
+    path = f"/api/conversations/{conversation['conversation_id']}"
+    expect("deleted conversation is gone", status_of(path, None, token), 404)
+
+
 def run_integration_tests() -> None:
     """Run the tests that need a real database against the one the stack just migrated."""
     user, password, name = (os.environ.get(f"POSTGRES_{key}", "app") for key in ("USER", "PASSWORD", "DB"))
@@ -186,6 +203,7 @@ def check_stack() -> None:
 
     check_conversations(token)
     check_confirmation(token)
+    check_tools_know_the_user(token)
 
     failed = [e["event"] for e in stream_chat(FAIL_TRIGGER, token)]
     expect("provider failure is reported as an error event", failed, ["conversation", "error", "done"])

@@ -11,6 +11,7 @@ from app.agent.confirmation import ask_first
 from app.agent.interceptors import AgentRequest, AgentResponse, InterceptorPipeline
 from app.agent.streaming import StreamEvent
 from app.agent.tools import ToolDefinition, ToolEffect, load_tools
+from app.agent.tools.execution import run_as
 from app.core.config import Settings
 from app.core.exceptions import ExternalServiceError
 from app.core.identity import UserContext
@@ -98,7 +99,8 @@ class Agent:
         """Yield the model's events, plus one for each irreversible tool that now waits for the user."""
         requested: list[PendingAction] = []
         must_ask = {tool.name for tool in self.tools if tool.effect is ToolEffect.IRREVERSIBLE}
-        tools = [ask_first(tool, turn, requested) if tool.name in must_ask else tool for tool in self.tools]
+        tools = [run_as(tool, turn.user_id) for tool in self.tools]
+        tools = [ask_first(tool, turn, requested) if tool.name in must_ask else tool for tool in tools]
         async with aclosing(self._model_events(turn, tools)) as events:
             async for event in events:
                 while requested:

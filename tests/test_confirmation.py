@@ -13,11 +13,14 @@ from app.agent.streaming import StreamEvent
 from app.agent.tools import ToolDefinition, ToolEffect
 from app.agent.tools.execution import guarded
 from app.core.config import Settings
+from app.core.identity import UserId
 from app.core.models.pending_action import ActionStatus, PendingAction
 from app.core.services import actions, conversations
 from app.core.services.conversations import Turn
 
-TURN = Turn(conversation_id=uuid4(), reply_id=uuid4(), history=[{"role": "user", "content": "hi"}])
+TURN = Turn(
+    user_id=UserId(uuid4()), conversation_id=uuid4(), reply_id=uuid4(), history=[{"role": "user", "content": "hi"}]
+)
 
 
 class ToolCallingAdapter:
@@ -94,3 +97,19 @@ def test_time_decides_the_status_of_a_stale_action() -> None:
 
     assert actions.current_status(waiting) is ActionStatus.EXPIRED
     assert actions.current_status(orphaned) is ActionStatus.UNKNOWN
+
+
+@pytest.mark.unit
+async def test_tools_run_as_the_user_whose_turn_it_is(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def whoami(user_id: UserId) -> str:
+        return str(user_id)
+
+    async def finish_turn(*args: Any) -> None: ...
+
+    tool = ToolDefinition("whoami", "Say who is asking", ToolEffect.READ, whoami)
+    monkeypatch.setattr("app.agent.facade.load_tools", lambda: [tool])
+    monkeypatch.setattr(conversations, "finish_turn", finish_turn)
+    agent = Agent(Settings(anthropic_api_key="test"))
+    agent._adapter = ToolCallingAdapter()
+
+    assert (await agent.run(TURN)).message == str(TURN.user_id)
