@@ -15,7 +15,6 @@ def test_config_loads() -> None:
     from app.core.config import Settings
 
     settings = Settings()
-    assert settings.app_name == "AI Agent Blueprint"
     assert settings.auth_provider == "dev"
 
 

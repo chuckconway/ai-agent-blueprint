@@ -6,9 +6,6 @@ metadata:
   labels:
     app: ai-agent-blueprint
 data:
-  # Application name
-  APP_NAME: "ai-agent-blueprint"
-
   # Database connection — password comes from secrets, assembled in deployment env vars
   # Format: postgresql+asyncpg://user:password@host:port/dbname
   DATABASE_HOST: "postgres"

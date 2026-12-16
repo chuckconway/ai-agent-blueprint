@@ -15,7 +15,8 @@ An AI agent web application that provides conversational AI with tool-use capabi
 - Conversational AI with streaming responses
 - Tool execution (agent can call registered functions)
 - Background task processing
-- User authentication and session management
+- Confirmation before anything irreversible
+- Login for development (add your own for production)
 
 ## How It's Deployed
 
@@ -29,7 +30,7 @@ An AI agent web application that provides conversational AI with tool-use capabi
 | Background Worker | SAQ | <!-- e.g., Kubernetes pod --> |
 | Database | PostgreSQL | <!-- e.g., managed instance --> |
 | Cache/Queue | Redis | <!-- e.g., managed instance --> |
-| Frontend | React (static) | <!-- e.g., CDN / nginx --> |
+| Frontend | React (static) | <!-- e.g., CDN / nginx. The image and the manifests don't include it --> |
 
 ### Environments
 
@@ -41,9 +42,11 @@ An AI agent web application that provides conversational AI with tool-use capabi
 ### Deployment Pipeline
 
 ```
-Push to dev -> CI checks -> Build image -> Deploy to dev
-Push to main -> Promote image -> Deploy to production
+Push to dev  -> CI checks -> build image -> push as dev-latest
+Push to main -> retag dev-latest as latest
 ```
+
+CI only publishes images. Deploying them is up to you: see `k8s/README.md`, or add a step for your platform.
 
 ## External Integrations
 
@@ -53,42 +56,23 @@ Push to main -> Promote image -> Deploy to production
 |-------------|---------|-------------|
 | Anthropic API | LLM provider (Claude) | API key |
 | OpenAI API | LLM provider (GPT) | API key |
+| Google Gemini API | LLM provider | API key |
 | <!-- Add more --> | | |
 
-## Data Flow
-
-### User Interaction
-
-```
-Browser -> API (FastAPI) -> Agent Facade -> LLM Provider
-                                        -> Tool Execution -> Database
-                         <- SSE Stream <- Agent Response
-```
-
-### Background Processing
-
-```
-API enqueues task -> Redis -> SAQ Worker -> Application Service -> Database
-```
-
-### Authentication
-
-```
-Browser -> /api/auth/login -> AuthProvider -> JWT issued -> sent as a Bearer token
-```
+For how requests flow through the code, see [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 ## Key Data Stores
 
 | Store | Contains | Retention |
 |-------|----------|-----------|
 | PostgreSQL | User data, conversations, application state | Permanent |
-| Redis | Task queue, session cache | Ephemeral |
+| Redis | Task queue | Ephemeral |
 
 ## Operational Notes
 
 <!-- Add operational knowledge here as you learn it -->
 <!-- Examples:
 - Database backups run at 2am UTC via pg_dump cron
-- Redis is ephemeral — losing it means in-flight tasks retry
+- Redis is ephemeral — losing it loses queued tasks
 - The SAQ worker must run with concurrency=1 for ordering-sensitive tasks
 -->

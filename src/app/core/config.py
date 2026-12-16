@@ -16,7 +16,6 @@ class Settings(BaseSettings):
     # App
     # "development" allows the published login and secret. The API won't start with them in "production".
     environment: Literal["development", "production"] = "production"
-    app_name: str = "AI Agent Blueprint"
     debug: bool = False
 
     # Database
