@@ -7,9 +7,11 @@ interface ChatState {
   messages: Message[];
   /** Changes each time another conversation is opened, so late events for the old one can be dropped. */
   viewId: number;
+  loadFailed: boolean;
   openConversation: (id: string | null) => void;
   setConversationId: (id: string) => void;
   setMessages: (messages: Message[]) => void;
+  setLoadFailed: () => void;
   addMessage: (msg: Message) => void;
   appendToLastMessage: (content: string) => void;
   setLastMessageStatus: (status: Message['status']) => void;
@@ -41,17 +43,21 @@ export const useChatStore = create<ChatState>((set) => ({
   conversationId: null,
   messages: [],
   viewId: 0,
+  loadFailed: false,
 
   openConversation: (id) =>
     set((state) => ({
       conversationId: id,
       messages: [],
       viewId: state.viewId + 1,
+      loadFailed: false,
     })),
 
   setConversationId: (id) => set({ conversationId: id }),
 
   setMessages: (messages) => set({ messages }),
+
+  setLoadFailed: () => set({ loadFailed: true }),
 
   addMessage: (msg) =>
     set((state) => ({ messages: [...state.messages, msg] })),
