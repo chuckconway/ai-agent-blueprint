@@ -1,30 +1,25 @@
-"""JWT authentication middleware and dependencies for FastAPI."""
+"""JWT authentication dependencies for FastAPI."""
 
+from typing import Annotated
+
+import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
 
 from app.core.config import get_settings
+from app.core.identity import UserContext
 
 security = HTTPBearer()
 
-
-class UserContext:
-    """Carries authenticated user info through the request lifecycle."""
-
-    def __init__(self, user_id: str, email: str, display_name: str) -> None:
-        """Initialize with user identity fields extracted from the JWT."""
-        self.user_id = user_id
-        self.email = email
-        self.display_name = display_name
+REQUIRED_CLAIMS = ["sub", "email", "name", "exp"]
 
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
 ) -> UserContext:
-    """FastAPI dependency that validates a JWT bearer token and returns UserContext.
+    """Validate the bearer token and return the user it identifies.
 
-    Raises HTTPException 401 if the token is invalid or expired.
+    Raises HTTPException 401 if the token is invalid, expired, or missing a claim.
     """
     settings = get_settings()
     try:
@@ -32,14 +27,14 @@ async def get_current_user(
             credentials.credentials,
             settings.jwt_secret_key,
             algorithms=[settings.jwt_algorithm],
+            options={"require": REQUIRED_CLAIMS},
         )
-        return UserContext(
-            user_id=payload["sub"],
-            email=payload["email"],
-            display_name=payload["name"],
-        )
-    except JWTError:
+    except jwt.InvalidTokenError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
-        )
+        ) from exc
+    return UserContext(user_id=payload["sub"], email=payload["email"], display_name=payload["name"])
+
+
+CurrentUser = Annotated[UserContext, Depends(get_current_user)]

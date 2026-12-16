@@ -28,13 +28,11 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
     """Return the singleton session factory, creating it on first call."""
     global _session_factory
     if _session_factory is None:
-        _session_factory = async_sessionmaker(
-            get_engine(), class_=AsyncSession, expire_on_commit=False
-        )
+        _session_factory = async_sessionmaker(get_engine(), class_=AsyncSession, expire_on_commit=False)
     return _session_factory
 
 
-async def get_session() -> AsyncGenerator[AsyncSession, None]:
+async def get_session() -> AsyncGenerator[AsyncSession]:
     """FastAPI dependency that yields an async database session."""
     factory = get_session_factory()
     async with factory() as session:

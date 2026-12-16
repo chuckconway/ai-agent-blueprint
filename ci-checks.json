@@ -29,7 +29,7 @@
     },
     {
       "name": "Dead code",
-      "command": "vulture src/app/ vulture_whitelist.py --min-confidence 80 --exclude \"*/tests/*,*test_*\"",
+      "command": "vulture src/app/ vulture_whitelist.py",
       "group": "api"
     },
     {
@@ -48,6 +48,16 @@
       "group": "api"
     },
     {
+      "name": "Quality ratchet",
+      "command": "python scripts/quality_ratchet.py",
+      "group": "api"
+    },
+    {
+      "name": "Vulnerable deps",
+      "command": "pip-audit --skip-editable",
+      "group": "api"
+    },
+    {
       "name": "ESLint",
       "command": "cd ui && npm run lint",
       "group": "ui"
@@ -58,8 +68,18 @@
       "group": "ui"
     },
     {
-      "name": "Jest",
-      "command": "cd ui && npm test -- --ci --passWithNoTests",
+      "name": "Vitest",
+      "command": "cd ui && npm test",
+      "group": "ui"
+    },
+    {
+      "name": "UI build",
+      "command": "cd ui && npm run build",
+      "group": "ui"
+    },
+    {
+      "name": "Vulnerable UI deps",
+      "command": "cd ui && npm audit --audit-level=moderate",
       "group": "ui"
     },
     {

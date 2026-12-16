@@ -22,6 +22,12 @@ class DuplicateResourceError(DomainError):
     ...
 
 
+class ConflictError(DomainError):
+    """Raised when a request can't run in the resource's current state."""
+
+    ...
+
+
 class ValidationError(DomainError):
     """Raised when input fails domain validation rules."""
 

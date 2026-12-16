@@ -27,8 +27,8 @@ def main() -> int:
     heads = [line.strip() for line in result.stdout.strip().split("\n") if line.strip()]
 
     if len(heads) == 0:
-        print("WARNING: No migration heads found (is alembic configured?)")
-        return 0
+        print("ERROR: No migration heads found (is alembic configured?)")
+        return 1
     elif len(heads) == 1:
         print(f"OK: Single migration head: {heads[0]}")
         return 0

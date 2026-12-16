@@ -1,28 +1,32 @@
 # Stage 1: Dependencies
-FROM python:3.12-slim AS deps
+FROM python:3.14-slim AS deps
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 WORKDIR /app
 
 # Copy only dependency files for cache efficiency
-COPY pyproject.toml uv.lock* ./
+COPY pyproject.toml uv.lock ./
 
+# The app itself is not installed: src/ is copied below and found via PYTHONPATH,
+# which also lets docker-compose mount it for hot reload.
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --system .
+    UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
+    uv sync --frozen --no-dev --no-install-project
 
 # Stage 2: Runtime
-FROM python:3.12-slim AS runtime
+FROM python:3.14-slim AS runtime
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy installed packages from deps stage
-COPY --from=deps /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
-COPY --from=deps /usr/local/bin /usr/local/bin
-
 WORKDIR /app
+
+# Copy installed packages from deps stage
+COPY --from=deps /app/.venv ./.venv
+ENV PATH="/app/.venv/bin:${PATH}" \
+    PYTHONPATH=/app/src
 
 # Copy application code
 COPY src/ ./src/

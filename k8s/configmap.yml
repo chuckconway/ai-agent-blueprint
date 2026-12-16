@@ -6,9 +6,6 @@ metadata:
   labels:
     app: ai-agent-blueprint
 data:
-  # Application name
-  APP_NAME: "ai-agent-blueprint"
-
   # Database connection — password comes from secrets, assembled in deployment env vars
   # Format: postgresql+asyncpg://user:password@host:port/dbname
   DATABASE_HOST: "postgres"
@@ -19,9 +16,12 @@ data:
   # Redis connection
   REDIS_URL: "redis://redis:6379/0"
 
-  # Authentication provider (e.g., jwt, oauth)
-  AUTH_PROVIDER: "jwt"
+  # The API refuses to start in production without a real login and a strong JWT_SECRET_KEY
+  ENVIRONMENT: "production"
+
+  # Your login, once you have added it to src/app/api/auth/factory.py
+  AUTH_PROVIDER: "REPLACE_ME"
 
   # LLM configuration — change to match your preferred provider and model
   LLM_PROVIDER: "anthropic"        # Options: anthropic, openai, google
-  LLM_MODEL: "claude-sonnet-4-20250514"  # Change to your preferred model
+  LLM_MODEL: "claude-sonnet-5-5"  # Change to your preferred model

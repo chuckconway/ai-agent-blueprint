@@ -1,43 +1,30 @@
 """Runtime adapter protocol for LLM providers."""
 
-from typing import Any, AsyncIterator, Protocol
+from collections.abc import AsyncGenerator, Sequence
+from typing import Protocol
+
+from app.agent.streaming import StreamEvent
+from app.agent.tools import ToolDefinition
+
+type ChatMessage = dict[str, str]
 
 
 class RuntimeAdapter(Protocol):
-    """Protocol for LLM provider adapters.
+    """Connects the agent to an LLM framework.
 
-    All adapters must implement invoke (request/response) and stream
-    (server-sent event style) methods.
+    An adapter runs the whole turn, including any tool calls the model makes. It must
+    call tools through `app.agent.tools.execution.guarded`.
+
+    It should let the provider cache the unchanged start of each request, and log
+    `llm_usage` with the cached tokens, so that a broken cache shows.
     """
 
-    async def invoke(
-        self,
-        messages: list[dict[str, Any]],
-        tools: list[dict[str, Any]] | None = None,
-    ) -> dict[str, Any]:
-        """Send messages to the LLM and get a complete response.
+    def stream(
+        self, system_prompt: str, messages: Sequence[ChatMessage], tools: Sequence[ToolDefinition]
+    ) -> AsyncGenerator[StreamEvent]:
+        """Run a turn and yield text and tool events as they happen.
 
-        Args:
-            messages: Conversation history in OpenAI message format.
-            tools: Optional tool schemas for function calling.
-
-        Returns:
-            Response dict with at minimum a "content" key.
-        """
-        ...
-
-    async def stream(
-        self,
-        messages: list[dict[str, Any]],
-        tools: list[dict[str, Any]] | None = None,
-    ) -> AsyncIterator[dict[str, Any]]:
-        """Stream responses from the LLM.
-
-        Args:
-            messages: Conversation history in OpenAI message format.
-            tools: Optional tool schemas for function calling.
-
-        Yields:
-            Response chunks with at minimum a "content" key.
+        Takes the conversation as `{"role", "content"}` messages, oldest first.
+        Raises ExternalServiceError if the provider fails.
         """
         ...

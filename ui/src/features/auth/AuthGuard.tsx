@@ -8,13 +8,11 @@ interface AuthGuardProps {
 
 export function AuthGuard({ children }: AuthGuardProps) {
   const { isAuthenticated, restore } = useAuth();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isAuthenticated);
 
   useEffect(() => {
     if (!isAuthenticated) {
       restore().finally(() => setLoading(false));
-    } else {
-      setLoading(false);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

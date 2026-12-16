@@ -1,7 +1,6 @@
 """Generic base repository with common CRUD operations."""
 
 from collections.abc import Sequence
-from typing import Generic, TypeVar
 from uuid import UUID
 
 from sqlalchemy import select
@@ -9,10 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database.base import Base
 
-ModelT = TypeVar("ModelT", bound=Base)
 
-
-class BaseRepository(Generic[ModelT]):
+class BaseRepository[ModelT: Base]:
     """Base repository providing common CRUD operations for an aggregate root.
 
     Subclasses must set `model_class` to the SQLAlchemy model they manage.

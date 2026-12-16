@@ -1,0 +1,40 @@
+# Overrides for scripts/smoke_test.py: the built image as shipped (no source mount),
+# a stub LLM instead of a provider, and only the API and the database on host ports.
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:${SMOKE_DB_PORT:-15432}:5432"
+
+  redis:
+    ports: !reset []
+
+  llm-stub:
+    image: python:3.14-slim
+    command: ["python", "/stub_llm.py"]
+    volumes:
+      - ./tests/smoke/stub_llm.py:/stub_llm.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9000')"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  api:
+    command: !reset null
+    ports: !override
+      - "127.0.0.1:${SMOKE_API_PORT:-18000}:8000"
+    volumes: !override
+      - ./tests/smoke/irreversible_tool.py:/app/src/app/agent/tools/smoke_irreversible_tool.py:ro
+    environment: &stub-llm
+      ENVIRONMENT: development
+      AUTH_PROVIDER: dev
+      LLM_PROVIDER: anthropic
+      ANTHROPIC_API_KEY: smoke-secret-key
+      ANTHROPIC_BASE_URL: http://llm-stub:9000
+    depends_on:
+      llm-stub:
+        condition: service_healthy
+
+  worker:
+    volumes: !reset []
+    environment: *stub-llm

@@ -1,0 +1,7 @@
+# Placeholders in the first version of k8s/secrets.yml. Not real secrets.
+8e261821d049c0beeac53d0be9ee39942c94b45a:k8s/secrets.yml:kubernetes-secret-yaml:7
+8e261821d049c0beeac53d0be9ee39942c94b45a:k8s/secrets.yml:generic-api-key:16
+8e261821d049c0beeac53d0be9ee39942c94b45a:k8s/secrets.yml:generic-api-key:19
+8e261821d049c0beeac53d0be9ee39942c94b45a:k8s/secrets.yml:generic-api-key:22
+8e261821d049c0beeac53d0be9ee39942c94b45a:k8s/secrets.yml:generic-api-key:25
+8e261821d049c0beeac53d0be9ee39942c94b45a:k8s/secrets.yml:generic-api-key:28

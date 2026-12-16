@@ -8,6 +8,7 @@ targeting specific checks (--check), and listing available checks (--list).
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -47,7 +48,9 @@ def print_result(name: str, passed: bool, duration: float, output: str) -> None:
     status = f"{GREEN}PASS{RESET}" if passed else f"{RED}FAIL{RESET}"
     print(f"  {status}  {name} ({duration:.1f}s)")
     if not passed and output.strip():
-        for line in output.strip().split("\n")[-20:]:
+        lines = output.strip().split("\n")
+        # In CI the log is all there is, so show everything.
+        for line in lines if os.environ.get("CI") else lines[-20:]:
             print(f"        {line}")
 
 

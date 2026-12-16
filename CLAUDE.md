@@ -1,471 +1,233 @@
 # AI Agent Blueprint
 
-Authoritative reference for coding rules and conventions. For system context (what the system is, how it's deployed, external integrations), read `docs/SYSTEM_OVERVIEW.md` — especially before starting major work.
+Rules for working in this codebase. [`ARCHITECTURE.md`](ARCHITECTURE.md) shows how the parts fit together. [`docs/SYSTEM_OVERVIEW.md`](docs/SYSTEM_OVERVIEW.md) covers deployment and outside services.
+
+This file is loaded into every session, so keep it short and true. When you change something it describes, change it here in the same PR.
 
 ## Project Description
 
-This is a starter blueprint for AI agent web applications. It provides a production-ready architecture for building conversational AI agents with tool use, streaming responses, and background task processing.
+This is a starter blueprint for AI agent web applications: a chat agent with tools, streaming replies, stored conversations, and background jobs.
 
-Replace this section with a description of your specific application when you start building.
+Replace this section with a description of your application when you start building.
 
 ## Honest Opposition (Required)
 
-**If the user's approach has a significant downside, say so — even if they seem committed.** Agreeing because it's easier is a failure mode. Disagreement is part of your value.
+**If the user's approach has a significant downside, say so, even if they seem committed.** Agreeing because it's easier is a failure mode.
 
-- State disagreements directly: "I disagree because X" — not "Great idea! One small thing..."
-- Never silently simplify, drop scope, or pivot to a different approach when blocked. Stop and ask, presenting at least two options.
-- When confirming the user is right, explain why alternatives are worse. Validation without reasoning is not useful.
+- State disagreements directly: "I disagree because X", not "Great idea! One small thing..."
+- When you have a recommendation, say it in one line and proceed. Stop and ask only before something destructive or hard to undo, or when you truly have no recommendation.
+- Never drop scope or change approach silently. If you're blocked, say what blocked you and what you're doing instead.
+- When the user is right, say why the alternatives are worse.
 
 ## Branch Isolation (Required)
 
-**Every task must be developed in isolation using git worktrees.** This prevents conflicts when multiple agents work simultaneously by giving each agent its own working directory.
+**Create a git worktree before changing any file.** Reading in the main checkout is fine; editing is not. This lets several agents work at once.
 
-**CRITICAL: Create the worktree FIRST, before ANY code changes.** Do not modify files, read-and-edit, or run generators in the main repo directory. Investigation and reading files in the main repo is fine, but all file modifications happen inside the worktree.
-
-**All development is based off the `dev` branch.** Every worktree must be created from `dev`, and all PRs target `dev`. The `main` branch is for production releases only.
-
-### What Constitutes a "Task"
-
-A task is a **single user request or logical unit of work** that would result in one PR. Examples:
-- "Add a delete button to the chat history" — one task, one worktree
-- "Fix the bug where agents timeout" — one task, one worktree
-- "Refactor the tool registry to use dependency injection" — one task, one worktree
-
-**Not separate tasks** (keep in same worktree):
-- Multiple files edited to implement one feature
-- Tests added for a feature you just built
-- Fixing lint errors from your own changes
-
-**Rule of thumb**: If it gets one commit message or one PR title, it's one task.
-
-### Workflow
-
-- **Always pull latest `dev` before starting work**:
-  ```bash
-  git fetch origin dev
-  git checkout dev && git pull origin dev
-  ```
-- **One worktree per task**: Never commit unrelated changes to the same worktree.
-- **Worktree naming**: Use `../<project>-<type>-<short-description>` (e.g., `../blueprint-feat-tool-registry`).
-- **Creating worktrees**:
-  ```bash
-  git worktree add ../blueprint-feat-tool-registry -b feat/tool-registry origin/dev
-  git worktree list
-  git worktree remove ../blueprint-feat-tool-registry  # after merging
-  ```
-- **Never update an existing PR — always create a new one**: Once a PR has been created, do not push additional commits to it. If follow-up changes are needed, create a new worktree, new branch, and new PR. This keeps each PR an atomic, reviewable unit.
-- **User bug reports mean the PR is merged**: When the user reports something doesn't work, assume the PR is already merged and deployed. Always create a new worktree for the fix.
-
-## Architecture & Design
-
-See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full package map, data flow diagrams, and layer descriptions.
-
-### Principles
-
-- **Layered architecture enforced by import-linter**: `app.api` -> `app.agent` -> `app.core`. Lower layers cannot import from higher layers.
-- Apply Domain-Driven Design: speak the domain language in code, keep domain logic independent of frameworks, prefer value objects/entities over primitive obsession.
-- Enforce SOLID: one reason to change per class, open/closed for extension, small interfaces, dependency inversion via factories/injection.
-- Prefer composition over inheritance; extract strategies/factories/builders when behavior varies.
-
-### Unit of Work (UoW)
-
-Use `AsyncUnitOfWork` from `app.core.database.unit_of_work` to scope transactions. Application services own the transaction boundary; repositories receive the session and call `flush()` (not `commit()`). The UoW commits on clean exit and rolls back on exception.
-
-```python
-async with AsyncUnitOfWork() as uow:
-    repo = ConversationRepository(uow.session)
-    await repo.create(conversation)
+```bash
+git fetch origin dev
+git worktree add --no-track ../<project>-<type>-<short-description> -b <type>/<short-description> origin/dev
+# after the PR is merged
+git worktree remove ../<project>-<type>-<short-description>
 ```
 
-Use `uow.flush()` to get generated IDs mid-transaction. Never call `commit()` inside a repository method.
+- **Branch from `dev`, and target `dev` with every PR.** `main` is for production releases only.
+- **One task, one worktree, one PR.** A task is what one PR title describes, including its tests and lint fixes. Unrelated changes get their own.
+- **Don't add follow-up work to an existing PR.** Open a new one. The only commits to add are fixes that PR needs to pass CI.
+- **When the user reports a bug, assume the PR is merged** and start a new worktree.
 
-### Repository Pattern
+## Architecture
 
-Every aggregate root gets its own repository. Repositories extend `BaseRepository[Model]` (or `SoftDeleteRepository[Model]` for soft-delete entities) and accept an `AsyncSession` in `__init__`. Add entity-specific queries as async methods on the subclass.
+Layers are enforced by import-linter: `app.api` -> `app.agent` -> `app.core`, and `app.worker` -> `app.agent` or `app.core`. Nothing imports upward.
 
-### Database Loading Strategy
+- Put domain logic in `app.core`, independent of FastAPI and Agno.
+- Prefer composition over inheritance. Add a factory or strategy when behavior actually varies, not before.
 
-**Never use SQLAlchemy lazy loading.** All relationships must use `lazy="raise"` or be explicitly eager-loaded.
+### Services and Transactions
 
-- Use `selectinload()` or `joinedload()` in queries when you need related data
-- Create PostgreSQL views for cross-domain data needs
-- Map views to read-only SQLAlchemy models for typed access
-
-```python
-# CORRECT — explicit eager load
-query = select(Conversation).options(joinedload(Conversation.messages))
-
-# WRONG — lazy loading (default SQLAlchemy behavior)
-conversation.messages  # implicit query, may N+1
-```
-
-### Exception Hierarchy
-
-Raise domain exceptions from `app.core.exceptions` (`ResourceNotFoundError`, `DuplicateResourceError`, `ValidationError`, `AuthorizationError`, `ExternalServiceError`, etc.). The API layer maps them to HTTP responses automatically. Never import `app.api` exceptions from `app.core`.
-
-### API Schema Conventions
-
-- Name schemas `XxxBase` -> `XxxCreate`/`XxxUpdate` -> `XxxResponse` (Pydantic `BaseModel`).
-- Response schemas use `model_config = ConfigDict(from_attributes=True)` when serializing ORM models.
-- Wrap single-item responses in `ApiResponse[T]`; use `PaginatedResponse[T]` for lists with pagination metadata.
-
-## FastAPI Routing Pattern
-
-This codebase follows a **two-tier routing pattern** to ensure all routes have valid paths.
-
-### The Rules
-
-1. **Always use `/` for route paths, never empty string `""`**
-2. **Routers included with prefix**: Use `@router.get("/")` for root
-3. **Nested routers without prefix**: Use explicit paths like `@router.get("/items")`
-
-### Tier 1: Top-level routers (in routes.py)
+Services in `app.core.services` own the transaction. Repositories receive the session and call `flush()`, never `commit()`.
 
 ```python
-# routes.py
-api_router.include_router(chat_router, prefix="/chat")
-
-# features/chat/api.py
-router = APIRouter()
-
-@router.get("/")       # -> /api/chat/
-@router.post("/send")  # -> /api/chat/send
+async with AsyncUnitOfWork() as uow:  # commits on success, rolls back on an exception
+    await ConversationRepository(uow.session).create(conversation)
 ```
 
-### Tier 2: Nested sub-routers
+Each aggregate root has a repository in `app.core.repositories` that extends `BaseRepository[Model]` and sets `model_class`. Put its queries there.
 
-```python
-# Router defines its own prefix
-router.include_router(tools_router)
+**Check ownership in the query**, as `ConversationRepository.get_owned` does. Another user's record is reported as not found.
 
-# features/agent/routers/tools.py
-router = APIRouter(prefix="/tools")
-@router.get("/")  # -> /api/agent/tools/
-```
+### Models
 
-### Common Mistake
+Models live in `app.core.models`. Import new ones in its `__init__.py`, or Alembic won't see them.
 
-**Never do this** — causes "Prefix and path cannot be both empty":
-```python
-router.include_router(sub_router)  # No prefix
-# sub.py
-router = APIRouter()  # No prefix
-@router.get("")  # Empty path = ERROR
-```
+**Never lazy-load.** Set `lazy="raise"` on every relationship and load it with `selectinload()` or `joinedload()` where it's needed.
+
+### Errors
+
+Raise domain exceptions from `app.core.exceptions`. The API turns them into HTTP responses (`app.api.core.exceptions`). A new exception type needs a handler there, or it becomes a 500.
+
+### API Routes
+
+- Each resource has a module in `app/api/routes/`, included with its prefix in `app/api/main.py`.
+- Use `/` for the root path, never an empty string.
+- Wrap JSON responses in `ApiResponse[T]`. Request and response schemas sit next to their routes.
+- A route that needs a login takes `user: CurrentUser`.
 
 ## Agent Layer
 
-The agent layer handles AI model interactions, tool orchestration, and response streaming.
-
-- **Facade**: `app.agent.facade` — single entry point for agent interactions
-- **Tools**: `@tool` decorator in `app.agent.tools/` — define callable functions for the agent
-- **Interceptors**: `app.agent.interceptors/` — request/response pipeline for pre/post-processing
-- **Adapters**: `app.agent.adapters/` — provider-agnostic via adapter pattern (Anthropic, OpenAI, etc.)
-- **Streaming**: `app.agent.streaming` — SSE-based streaming responses to the frontend
+- **Facade**: `app.agent.facade` is the only entry point for agent turns
+- **System prompt**: `app.agent.prompt`, the same text for every request (see Prompt Caching)
+- **Tools**: `app.agent.tools/`
+- **Confirmation**: `app.agent.confirmation` makes irreversible tools wait for the user
+- **Interceptors**: `app.agent.interceptors` changes messages before the model sees them, or replies before the user does. A response interceptor turns off word-by-word streaming, because it needs the whole reply
+- **Adapters**: `app.agent.adapters/` hides the agent framework. Agno is imported only there
+- **Streaming**: `app.agent.streaming` sends events to the browser with SSE
 
 ### Tool Registration
 
-```python
-from app.agent.tools import tool
+Add a module to `src/app/agent/tools/`. It is found automatically; there is nothing to register by hand.
 
-@tool(name="search_documents", description="Search user documents by query")
-async def search_documents(query: str, limit: int = 10) -> list[dict]:
-    """Search documents matching the query."""
+```python
+from app.agent.tools.registry import ToolEffect, tool
+from app.core.identity import UserId
+
+@tool("search_documents", "Search the user's documents by keyword", effect=ToolEffect.READ)
+async def search_documents(user_id: UserId, query: str, limit: int = 10) -> list[dict]:
+    """Search documents matching the query.
+
+    Args:
+        query: Words to look for.
+        limit: Most results to return.
+    """
     ...
 ```
 
-## SAQ Task Queue
+- The model sees the parameter types and the `Args:` descriptions, so write both for the model.
+- **A tool that touches a user's data takes `user_id: UserId`.** The app fills it in from the login, and the model can neither see nor set it. Any other type for `user_id` is refused, because the model would choose the user.
+- **`effect` decides whether the tool may run unasked.** Anything that can't be undone or that leaves the system (a hard delete, a sent message, a payment) is `IRREVERSIBLE`.
+- **An `IRREVERSIBLE` tool runs only when the user clicks Confirm** (`app.agent.confirmation`). The model gets a stand-in that stores the call in `pending_actions` and shows a card. Never call such a tool from other code, and never add a `confirm` parameter: the model would fill it in itself.
+- The card shows the tool's name and every argument, so use names and values a user can recognize. "delete_invoice, invoice 1042" can be judged; a bare UUID can't.
+- In an `IRREVERSIBLE` tool, raise a domain exception only if nothing happened. Any other exception, or taking over 60 seconds, is shown as "may or may not have happened".
+- Raise a domain exception for a problem the model should explain to the user. Any other exception is logged, and the model only hears that the tool failed.
 
-**SAQ (Simple Async Queue)** is the task queue for all background work. It uses Redis as its backend.
+### Prompt Caching
 
-### Key Rule
+Providers cache a request from its start, in the order tools, system prompt, messages. Rereading the cached part costs a fraction of the price, but one changed character makes everything after it full price again. Nothing fails when that happens; it only gets slower and more expensive.
 
-**SAQ defaults to a 10-second job timeout** — far too short for I/O, LLM calls, or batch processing. Always specify `timeout=DEFAULT_JOB_TIMEOUT` (300s).
+- **Never put anything that changes in the system prompt, a tool's description, or an earlier message**: no date, user name, or ID. Let the model get it from a tool, such as `get_current_time`.
+- **Give every request the same tools in the same order.** Don't add or remove tools per user or per message.
+- **History is dropped in blocks** (`HISTORY_BLOCK`), because dropping a little on every turn would change the start of every request.
+- **Check the `llm_usage` log line after changing any of this.** In a conversation's second message, `cache_read_tokens` should cover the first one. Short prompts are never cached: the minimum is 512 to 4,096 tokens, depending on the model.
+
+### Conversations
+
+`app.core.services.conversations` stores every turn. Use it instead of writing messages directly.
+
+- **A turn is two transactions with the model call between them**: `start_turn`, then `finish_turn`. Never hold a database session while the model runs.
+- **Check the request before streaming starts.** An error raised inside a stream can't change the HTTP status, so anything that should be a 404 or 409 belongs in `start_turn`.
+- **The client never sends history**, only a conversation ID and one message.
+- **History tells the model which tools it called**, in a note from the app. Without it, the model tells the user it guessed ([lesson](docs/lessons-learned/model-denied-its-own-tool-calls.md)).
+
+## Background Jobs
+
+Jobs run on SAQ with Redis.
+
+1. Write the task in `src/app/worker/tasks/<module>.py`
+2. Add it to `ALL_TASKS` in `src/app/worker/tasks/__init__.py`
+3. Enqueue it with an explicit timeout. SAQ's own default is 10 seconds, too short for most work
 
 ```python
+from app.core.task_queue.config import DEFAULT_JOB_TIMEOUT
 from app.core.task_queue.interface import enqueue
-from app.saq.config import DEFAULT_JOB_TIMEOUT
 
-# CORRECT - explicit timeout
-await enqueue("task_name", timeout=DEFAULT_JOB_TIMEOUT, user_id=user_id)
-
-# WRONG - inherits SAQ's 10-second default, will timeout on any I/O
-await enqueue("task_name", user_id=user_id)
+await enqueue("task_name", timeout=DEFAULT_JOB_TIMEOUT, name="value")
 ```
 
-### Adding New Tasks
+Scheduled jobs go in `src/app/worker/cron.py`.
 
-1. Create task function in `src/app/saq/tasks/<module>.py`
-2. Register it in `src/app/saq/tasks/__init__.py` by adding to `ALL_TASKS` dict
-3. Enqueue via `app.core.task_queue.interface.enqueue()` with an explicit timeout
+## Frontend
 
-## Frontend Conventions
+React 19, TypeScript, Vite, Zustand, React Router 7, and Tailwind CSS 4, in `ui/`.
 
-The UI is a React + TypeScript application in `ui/`.
-
-### Stack
-
-- **React 19** + **TypeScript** + **Vite**
-- **Zustand** for state management
-- **React Router v7** for navigation
-- **Tailwind CSS v4** for styling
-
-### Conventions
-
-- **Feature-slice architecture**: features live in `ui/src/features/<name>/` with co-located components, hooks, stores, and API calls
-- **Path-mapped imports**: use `@/`, `@features/`, `@shared/` (configured in `tsconfig.json`)
-- **HTTP calls**: All API calls must go through `shared/services/api.ts`. Never use bare `fetch()`. Use `api.get/post/put/patch/delete` for standard calls, `api.fetchRaw()` for streaming/SSE.
-- **No browser dialogs**: Never use `window.prompt()`, `window.confirm()`, or `window.alert()`. Use in-app modals from `@shared/components/ui`.
-- **Custom hooks**: Name hooks `use<Domain>` or `use<Feature>`. Co-locate in a `hooks/` directory under their feature slice.
-- **Zustand stores**: App-wide state in `useAppStore` (slice pattern). Feature-local state in standalone `use<Feature>Store`. Use local `useState` for ephemeral UI state.
+- **Features** live in `ui/src/features/<name>/`, with their components, hooks, and stores side by side. Shared code is in `ui/src/shared/`.
+- **Imports** use `@/`, `@features/`, and `@shared/`.
+- **All API calls go through `@shared/services/api`**: `api.get`, `api.post`, or `api.stream` for SSE. CI rejects a bare `fetch()`. An error response throws `ApiError` with a `status`; a lost connection throws a plain error.
+- **No browser dialogs** (`window.alert`, `confirm`, `prompt`). CI rejects them.
+- **State**: `useAppStore` for app-wide state, `use<Feature>Store` for a feature, and `useState` for the rest.
 
 ## Code Quality
 
-### Size Limits
+- **Functions**: aim for 20 lines or fewer. CI fails above a cyclomatic complexity of 10.
+- **Files**: aim for 200-300 lines. CI fails above 500 (Python files don't count blank and comment lines). Split when a file has several responsibilities, not to hit a number.
+- **Types and docstrings** on everything public. Say what it does and why it exists.
+- **Comments** only for what the code can't say: a reason, a trap, a limit.
+- **Validate input at the boundary**, and name your constants.
 
-- **Functions**: 20 lines or fewer, cyclomatic complexity 10 or fewer
-- **Files**: Target 200-300 lines, hard limit 500 lines — decompose when exceeded
-- **Principle**: Cohesion over small files. Don't split prematurely; split when a file clearly has multiple responsibilities.
-
-### Type Safety
-
-- Use explicit type hints on all public functions and methods
-- Every public class, method, and function must have a docstring explaining **what** it does and **why** it exists
-- Add inline comments only for non-obvious logic and "why" decisions
-- Validate/sanitize inputs at boundaries; raise domain exceptions for business-rule violations
-- No magic numbers; favor named constants/enums/value objects
-
-### When to use `# noqa` vs. actually fix the problem
-
-**`# noqa` is a last resort, not a shortcut.** Before suppressing any lint rule, first ask "can I fix this?" — most of the time, the answer is yes.
-
-**The rule:**
-
-1. **First, try to fix it.** Rewrite the code so the rule passes naturally.
-2. **If fixing is disproportionate**, consider a **per-file-ignore** in `pyproject.toml` rather than scattering inline noqas.
-3. **Inline `# noqa` is only appropriate when** the suppression is genuinely site-specific. The inline comment **must include a reason**: `# noqa: RULE - <reason>`.
-4. **Never use `# noqa` to silence a warning you don't understand.** Read the rule documentation first.
-
-**Anti-patterns:**
-```python
-# WRONG — blind suppression, no reason
-except Exception:  # noqa: BLE001
-    pass
-
-# WRONG — suppressing a rule that has a clean fix
-query = query.where(Model.is_active == True)  # noqa: E712
-```
-
-**Correct patterns:**
-```python
-# CORRECT — fixed the root cause
-query = query.where(Model.is_active.is_(True))
-
-# CORRECT — inline noqa with a specific reason
-except Exception as exc:  # noqa: BLE001 - best-effort publish, fallback handles it
-    logger.warning("publish failed", error=str(exc))
-```
-
-**Category-specific guidance:**
-
-- **`E712`** (`== True`): Use `.is_(True)` / `.is_(False)` for SQLAlchemy. Do not suppress.
-- **`BLE001`** (blind `except Exception`): Legitimate in four cases — task top-level handlers, best-effort side effects, logging-only handlers, outermost API boundaries. The noqa **must** name the category.
-- **`PLR0913`** (too many arguments): Add file to per-file-ignores in `pyproject.toml`.
-- **`F401`** (unused import): If re-export, add `__all__`. If side-effect import, use `# noqa: F401 - side effect: registers <what>`.
-
-**When in doubt, fix it.** A noqa comment is a permanent annotation that future readers must evaluate.
+**Fix lint and type errors instead of suppressing them.** `# noqa` is for the rare case where the rule is wrong for that line, and it needs the rule and a reason: `# noqa: BLE001 - outermost API boundary, the client must be told`. CI counts suppressions in `src/` (`.noqa-threshold`, `.type-ignore-threshold`), and the numbers only go down.
 
 ## Database Migrations
 
-**Always use the expand/contract pattern** for schema changes to enable zero-downtime deployments and safe rollbacks.
-
-### Running Migrations
-
 ```bash
-alembic upgrade head                              # Apply all pending
-alembic revision --autogenerate -m "description"  # Create new migration
-alembic current                                   # Check state
-alembic heads                                     # Check for multiple heads
+uv run alembic revision --autogenerate -m "add phone to users"  # then read what it generated
+uv run alembic upgrade head
 ```
 
-### The Expand/Contract Pattern
+**The old code must be able to run on the new schema**, because both run during a deploy. Split breaking changes over two releases:
 
-**Phase 1: Expand** (backward-compatible changes)
-- Add new columns as `nullable` or with `server_default`
-- Create new tables, add new indexes
-- **Never**: drop columns, rename columns, add NOT NULL without defaults
+1. **Expand**: add tables, indexes, and columns. A new column is nullable or has a `server_default`.
+2. **Contract**, after the new code is deployed: backfill, add constraints, drop what's unused.
 
-```python
-# GOOD - Expand migration (backward-compatible)
-def upgrade():
-    op.add_column("users", sa.Column("phone", sa.String(20), nullable=True))
+Renaming a column or changing its type means adding a new one and moving over.
 
-# BAD - Breaking migration
-def upgrade():
-    op.add_column("users", sa.Column("phone", sa.String(20), nullable=False))
-```
-
-**Phase 2: Deploy & Verify** — deploy new code, monitor, confirm stability
-
-**Phase 3: Contract** (in a later release)
-- Backfill data, add constraints, drop deprecated columns
-
-### Migration Checklist
-
-Before writing a migration, ask:
-1. Can the **old code** run against this schema? If no, split into expand/contract.
-2. Does it add a NOT NULL column? Add with `server_default` or make nullable.
-3. Does it drop/rename a column? Wait for contract phase.
-4. Does it change a column type? Usually needs expand/contract with a new column.
-
-## CI/CD Pipeline
-
-### Architecture
-
-`ci-checks.json` is the single source of truth for all CI checks. Three tiers:
-
-- **Tier 1: Pre-commit** (~5 sec) — formatting, basic lint
-- **Tier 2: Local CI** (~30-60 sec) — full lint, type check, unit tests, code health
-- **Tier 3: Remote CI** (~3-5 min) — integration tests, build, deploy
-
-### Running Checks Locally
+## Checks and Tests
 
 ```bash
-# Run all checks
-uv run python scripts/ci_check_local.py
-
-# API or UI only
-uv run python scripts/ci_check_local.py --api
-uv run python scripts/ci_check_local.py --ui
-
-# Auto-fix then validate
-uv run python scripts/ci_check_local.py --fix
-
-# Run specific checks
-uv run python scripts/ci_check_local.py --check "Ruff lint" "Mypy"
-
-# List available checks
+uv run python scripts/ci_check_local.py          # every check, about 30 seconds
+uv run python scripts/ci_check_local.py --fix    # fix formatting and lint first
+uv run python scripts/ci_check_local.py --check "Unit tests" Mypy
 uv run python scripts/ci_check_local.py --list
+python3 scripts/smoke_test.py                    # needs Docker and .env
 ```
 
-### Individual Checks
+- **`ci-checks.json` lists the checks that run both on your machine and in CI.** Add new checks there, never in a workflow file.
+- **The smoke test** builds the image, starts everything with a stand-in for the model, and runs the integration tests. CI also runs it, plus a secret scan.
+- **Run the smoke test yourself** after changing Docker, migrations, queries, or the worker.
 
-| Check | Command |
-|-------|---------|
-| Ruff lint | `ruff check src/ tests/` |
-| Ruff format | `ruff format --check src/ tests/` |
-| Type check | `uv run mypy --config-file pyproject.toml src/` |
-| Unit tests | `uv run pytest tests/ -m "not integration" -v` |
-| Migration heads | `alembic heads` |
-| ESLint (UI) | `cd ui && npm run lint` |
-| TypeScript (UI) | `cd ui && npx tsc --noEmit` |
+When writing tests:
 
-## Testing
+- Mark each one `@pytest.mark.unit` or `@pytest.mark.integration`. Integration tests live in `tests/integration/` and need a database.
+- Arrange, act, assert, with a name that states the behavior.
+- Every bug fix gets a test that fails without the fix.
+- Mock outside services. Don't test what the type checker already guarantees.
 
-- Follow **FIRST** principles: Fast, Independent, Repeatable, Self-validating, Timely
-- Use **Arrange/Act/Assert** style with clear fixture naming
-- Mock external APIs and queues; real integrations live in integration tests
-- Target >=80% coverage; add regression tests for every bug fix
-- **Markers**: `@pytest.mark.unit`, `@pytest.mark.integration`, `@pytest.mark.e2e`, `@pytest.mark.slow`
-- CI runs `pytest -m "not integration"` by default
-- **Don't test what the type system guarantees**: Never write tests that merely verify type enforcement. Focus on runtime behavior, business logic, edge cases, and integration boundaries.
+## How to Work
 
-## Compound Learning
+- **Build a thin slice first.** Wire one path through every layer and see it work, then widen it.
+- **Check the running app before saying it's done.** Passing tests are not enough.
+- **Learn from bugs.** Search `docs/lessons-learned/` before you start. After a bug whose cause was surprising, add a lesson using its [template](docs/lessons-learned/TEMPLATE.md). If the same mistake happens twice, add a rule here.
 
-This project uses a **compound engineering loop** where lessons from debugging and development are systematically captured and fed back into future work.
+## Committing
 
-### The Loop
+**Use the `/commit` skill.** It runs the checks, commits, pushes, and opens a PR to `dev`. Commits follow Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`.
 
-1. **Consult** (during Planning): Before starting work, search `docs/lessons-learned/` for relevant prior knowledge.
-2. **Capture** (after Debugging): After resolving any non-trivial bug, write a lesson-learned doc.
-3. **Promote** (when a pattern recurs): If a lesson represents a universal rule, add it to this `CLAUDE.md` file.
+## Configuration and Security
 
-### When to Write a Lesson
+`env.example` lists the settings. Copy it to `.env`. Settings are defined in `app.core.config`.
 
-Write a `docs/lessons-learned/<topic>.md` when:
-- A bug took significant investigation to diagnose
-- The root cause was non-obvious or counter-intuitive
-- The same mistake has been made more than once
-- A pattern/anti-pattern emerged that future work should know about
-
-### Searching Lessons
-
-```bash
-grep -r "keyword" docs/lessons-learned/
-ls docs/lessons-learned/
-```
-
-## Tracer Bullets
-
-When building features, build a tiny end-to-end slice first — wire through all layers (API route -> agent/service -> database/integration) — seek feedback, then expand. This ensures the architecture is sound before investing in full implementation.
-
-## Committing Changes
-
-**Always use the `/commit` skill** to commit changes. This ensures consistent formatting and linting.
-
-Follow Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, etc. Keep commits focused.
-
-```
-/commit                              # Claude generates commit message
-/commit fix: resolve timeout bug     # Use your own message
-```
-
-The `/commit` skill:
-1. Runs `ci_check_local.py --fix` (the full CI validation suite with auto-fix)
-2. Fixes any remaining failures until all checks pass
-3. Stages, commits, and pushes changes
-4. Creates a PR to `dev`
-
-## Environment Configuration
-
-All environment variables are documented in `env.example` at the project root. Copy it to `.env` and fill in required values.
-
-Key categories: app configuration, database/Redis, authentication, LLM providers.
-
-## Server & Infrastructure
-
-<!-- Fill in when you deploy -->
-<!-- Example:
-| Host | IP | Role |
-|------|-----|------|
-| **app-server** | x.x.x.x | k8s cluster, application workloads |
-| **db-server** | x.x.x.x | PostgreSQL |
-
-### Namespaces
-- `app-dev` — Development environment
-- `app-prod` — Production environment
--->
+- `ENVIRONMENT` defaults to `production`, where `app.api.core.safety` refuses to start the API with a published login or a weak secret. Add any new setting that is only safe locally to that check.
+- Never commit secrets. CI scans the whole history.
+- Use query parameters, never string-built SQL.
+- Log IDs, not message contents or keys.
 
 ## Skills
 
-### Project Skills (`skills/`)
+| Skill | Use it to |
+|-------|-----------|
+| [commit](.claude/skills/commit/SKILL.md) | Check, commit, push, and open a PR (`/commit`) |
+| [local-development](.claude/skills/local-development/SKILL.md) | Run the app, or find out why it won't start |
+| [database-operations](.claude/skills/database-operations/SKILL.md) | Look at data, or work with migrations |
 
-| Skill | Description | When to Use |
-|-------|-------------|-------------|
-| **[commit](skills/commit/)** | Commit with formatting, linting, PR | Every commit (`/commit`) |
-| **[local-development](skills/local-development/)** | Run API and UI locally | Starting local dev, debugging |
-| **[database-operations](skills/database-operations/)** | Connect to PostgreSQL, query data | Database debugging, schema exploration |
-
-### Superpowers Plugin
-
-Install the Superpowers plugin for methodology skills (TDD, systematic debugging, verification):
+The [Superpowers](https://github.com/obra/superpowers) plugin adds general workflows such as test-driven development and debugging:
 
 ```bash
 claude plugins install superpowers@claude-plugins-official
 ```
-
-## Tooling
-
-- **uv** for Python version management, virtualenvs, and dependency installs
-- **npm** for frontend dependencies
-- **Ruff** for Python linting and formatting
-- **mypy** for type checking
-- Run all checks: `uv run python scripts/ci_check_local.py`
-- Run tests: `uv run pytest tests/ -m "not integration" -v`
-
-## Security & Operations
-
-- Secrets live in env vars or secret stores — never commit them
-- Use parameterized queries and escape user input
-- Apply least-privilege access for tokens/credentials
-- Log actionable context (IDs, correlation IDs) at INFO, WARNING for recoverable issues, ERROR for failures

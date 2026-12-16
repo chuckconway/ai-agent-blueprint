@@ -16,6 +16,8 @@ Raw Kubernetes manifests for deploying the AI Agent Blueprint stack.
 - `kubectl` configured to talk to your cluster
 - Container image built and pushed to your registry
 
+- A real login. The blueprint only includes the development one, whose password is public. Add yours to `src/app/api/auth/factory.py`
+
 ## Quick Start
 
 ### 1. Create the namespace
@@ -26,21 +28,19 @@ kubectl apply -f k8s/namespace.yml
 
 ### 2. Configure secrets
 
-Edit `k8s/secrets.yml` with your base64-encoded values:
+Replace every `REPLACE_ME` in `k8s/secrets.yml` with your values, in plain text, then apply:
 
 ```bash
-# Encode a value
-echo -n "my-secret-value" | base64
-
-# Apply secrets
 kubectl apply -f k8s/secrets.yml
 ```
+
+Generate `JWT_SECRET_KEY` with `openssl rand -hex 32`. The API refuses to start with a short one.
 
 **Never commit real secrets to version control.**
 
 ### 3. Configure the ConfigMap
 
-Edit `k8s/configmap.yml` with your environment-specific values, then apply:
+Set `AUTH_PROVIDER` in `k8s/configmap.yml` to the name of your login, adjust the other values, then apply:
 
 ```bash
 kubectl apply -f k8s/configmap.yml
@@ -88,6 +88,8 @@ kubectl apply -f k8s/ingress.yml
 ```
 
 ## Common Operations
+
+If the API pods keep restarting, look for "Refusing to start" in their logs. It lists the settings to fix.
 
 ```bash
 # Check all pods

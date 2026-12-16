@@ -28,7 +28,7 @@ Before you begin, you'll need a few tools on your computer. If any of these are 
 | **Git** | Version control — tracks changes to your code so you can undo mistakes and collaborate | [git-scm.com/downloads](https://git-scm.com/downloads) |
 | **Docker** | Runs your app and its services (database, cache) in isolated containers so everything works the same on every computer | [docker.com/get-started](https://www.docker.com/get-started/) |
 | **Node.js** | Runs the frontend (web interface) development tools. Installing Node.js also installs **npm**, which manages frontend code packages | [nodejs.org](https://nodejs.org/) — download the LTS (Long Term Support) version |
-| **Python 3.12+** | The programming language the backend is written in | [python.org/downloads](https://www.python.org/downloads/) |
+| **Python 3.14+** | The programming language the backend is written in | [python.org/downloads](https://www.python.org/downloads/) |
 | **uv** | A fast tool for installing Python packages (similar to pip, but much faster) | [docs.astral.sh/uv](https://docs.astral.sh/uv/getting-started/installation/) |
 
 ### Step 1: Create Your Project
@@ -62,13 +62,14 @@ cp env.example .env
 This creates a settings file called `.env` from the included example. Open `.env` in any text editor (even Notepad works) and fill in:
 
 - **`LLM_PROVIDER`** — which AI to use: `anthropic`, `openai`, or `google`
+- **`LLM_MODEL`** — which of its models to use. The default is a Claude model, so change it if you picked another provider
 - **The matching API key** — `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `GOOGLE_API_KEY`
 
 Everything else has sensible defaults that work out of the box.
 
-### Step 3: Start the Backend
+### Step 3: Start Everything
 
-This one command starts your database, cache, API server, and background worker all at once:
+This one command starts your database, cache, API server, background worker, and web interface all at once:
 
 ```bash
 docker compose up
@@ -78,22 +79,7 @@ The first time you run this, Docker downloads everything it needs. This can take
 
 You'll see a stream of log messages in the terminal. That's normal — it's showing you what each service is doing. Leave this terminal window open.
 
-### Step 4: Start the Frontend
-
-Open a **second terminal window** (keep the first one running) and type:
-
-```bash
-cd my-project/ui
-npm install
-npm run dev
-```
-
-- `npm install` downloads the frontend's code packages. You only need to do this once.
-- `npm run dev` starts the web interface development server.
-
-You'll see a message saying the server is running, usually at `http://localhost:5173`.
-
-### Step 5: Open Your App
+### Step 4: Open Your App
 
 Open your web browser and go to **http://localhost:5173**
 
@@ -135,18 +121,18 @@ Most AI demos stop at chat. Real AI applications need agents that can **take act
 
 - **Tool system**: Teach your agent new capabilities by writing a Python function and adding a decorator. That's it.
 - **Streaming responses**: Users see the AI thinking and responding in real-time, not staring at a loading spinner.
-- **Provider flexibility**: Start with Claude, switch to GPT, try Gemini — change one setting, not your codebase.
+- **Provider flexibility**: Start with Claude, switch to GPT, try Gemini — change your settings, not your code.
 - **Interceptor pipeline**: Add logging, content filtering, or usage tracking without touching your agent logic.
 
 ### Quality Guardrails That Run Automatically
 
-This is where the blueprint pays for itself. When you're building with AI coding assistants, the assistant doesn't inherently know your project's rules. It will write code that works *right now* but violates patterns that matter *over time*. The blueprint includes **18 automated checks** that run before every commit:
+This is where the blueprint pays for itself. When you're building with AI coding assistants, the assistant doesn't inherently know your project's rules. It will write code that works *right now* but violates patterns that matter *over time*. The blueprint includes automated checks that your assistant runs before it commits, and that run again on GitHub:
 
 - **Code formatting and style** — enforced automatically, not by code review arguments
 - **Type safety** — catches bugs before they reach production
 - **Architecture enforcement** — prevents the spaghetti code that makes projects unmaintainable
 - **Dead code detection** — keeps the codebase lean
-- **Quality ratchet** — code quality can only improve over time, never degrade
+- **Quality ratchet** — the number of suppressed warnings can only go down
 
 Here's the thing: **you don't need to understand any of these tools.** They run silently in the background. If your AI assistant tries to write code that breaks the rules, the checks catch it and the assistant fixes it before you ever see it. It's like having a senior engineer reviewing every line, 24/7.
 
@@ -173,7 +159,7 @@ Most AI apps need to remember things and do work in the background. Included:
 
 When you're ready to go live:
 
-- **Docker** packages your entire application into a container that runs anywhere
+- **Docker** packages the API and the background worker into a container. The web interface builds to static files that any web host can serve
 - **Docker Compose** runs everything locally with one command
 - **Kubernetes manifests** are included for when you're ready to deploy to production cloud infrastructure
 
@@ -192,13 +178,13 @@ The blueprint is opinionated but not rigid. Here's what you'll change as you bui
 
 | What | Where | Example |
 |------|-------|---------|
-| Add agent capabilities | `src/app/agent/example_tools.py` | "Look up a customer", "Send an email", "Query our database" |
+| Add agent capabilities | `src/app/agent/tools/` | "Look up a customer", "Send an email", "Query our database" |
 | Add pages | `ui/src/features/` | Dashboard, settings, admin panel |
 | Add data models | `src/app/core/models/` | Products, orders, documents — whatever your app needs |
 | Add API endpoints | `src/app/api/routes/` | New endpoints for your frontend |
 | Add background jobs | `src/app/worker/tasks/` | Nightly reports, data sync, document processing |
-| Switch authentication | `.env` → `AUTH_PROVIDER=google` | Google sign-in for real users |
-| Switch AI provider | `.env` → `LLM_PROVIDER=openai` | Change with one line, no code changes |
+| Add a real login | `src/app/api/auth/factory.py` | Your own email and password check. Google or Okta also need redirect routes in `src/app/api/routes/auth.py`. Only a development login is included, and the API refuses to use it in production |
+| Switch AI provider | `.env` → `LLM_PROVIDER`, `LLM_MODEL`, and the API key | Claude to GPT or Gemini, no code changes |
 
 <details>
 <summary><strong>Project Structure</strong> (click to expand)</summary>
@@ -213,7 +199,7 @@ src/app/
 ui/             # React web application
 migrations/     # Database schema changes
 scripts/        # Quality checks and development tools
-skills/         # AI assistant workflow definitions
+.claude/skills/ # AI assistant workflow definitions
 k8s/            # Production deployment manifests
 docs/           # Architecture docs, lessons learned
 ```
@@ -232,7 +218,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed descriptions of each layer a
 | **Database** | Stores your application data | PostgreSQL, SQLAlchemy |
 | **Task Queue** | Background job processing | SAQ with Redis |
 | **Frontend** | The web interface your users see | React, TypeScript, Tailwind CSS |
-| **Quality** | Automated code checks | 18 tools that run silently before every commit |
+| **Quality** | Automated code checks | Lint, types, tests, architecture, dead code, and dependency audits |
 | **CI/CD** | Automated testing and deployment | GitHub Actions, Docker |
 | **Deployment** | Running in production | Docker Compose or Kubernetes |
 
@@ -244,7 +230,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed descriptions of each layer a
 You don't need to understand these to use the blueprint — they work automatically. But if you're curious about *why* it's structured the way it is:
 
 - **Layered architecture** — Code is organized into layers with strict rules about which layer can talk to which. This prevents the tangled dependencies that make projects unmaintainable.
-- **Quality ratchet** — Code quality metrics are tracked and can only improve, never degrade. Every commit leaves the codebase a little better than it found it.
+- **Quality ratchet** — The number of suppressed lint and type errors is tracked and can only go down.
 - **Local CI = Remote CI** — The same checks run on your machine before you push and on the server after you push. No surprises.
 - **Compound learning** — When you solve a hard problem, the solution is captured so the same mistake never happens twice.
 - **Tracer bullets** — Build a thin slice through all layers first, verify it works, then expand. This catches problems early when they're cheap to fix.
