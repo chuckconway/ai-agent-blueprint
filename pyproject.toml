@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "ai-agent-blueprint"
 dynamic = ["version"]
 description = "FastAPI + React blueprint for AI agent applications"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 license = "MIT"
 authors = [{ name = "Chuck Conway", email = "charles@cconway.com" }]
 
@@ -21,7 +21,7 @@ dependencies = [
     "pyjwt>=2.10.0",
     "saq>=0.22.0",
     "redis>=5.2.0",
-    "agno==3.1.4", # exact pin: streaming behavior changes between releases, upgrade deliberately
+    "agno==3.3.4", # exact pin: streaming behavior changes between releases, upgrade deliberately
     "anthropic>=0.42.0",
     "openai>=1.60.0",
     "google-genai>=1.5.0",
@@ -54,7 +54,7 @@ where = ["src"]
 # Ruff
 # ---------------------------------------------------------------------------
 [tool.ruff]
-target-version = "py312"
+target-version = "py314"
 line-length = 120
 src = ["src", "tests"]
 

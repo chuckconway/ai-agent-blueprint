@@ -4,6 +4,7 @@ import asyncio
 import functools
 import inspect
 import json
+from annotationlib import Format, get_annotations
 from dataclasses import replace
 from typing import Any, get_type_hints
 
@@ -33,12 +34,16 @@ def run_as(definition: ToolDefinition, user_id: UserId) -> ToolDefinition:
     signature = inspect.signature(func)
     visible = signature.replace(parameters=[p for p in signature.parameters.values() if p.name not in filled])
 
-    @functools.wraps(func)
     async def run(*args: Any, **kwargs: Any) -> Any:
         return await _call(func, **visible.bind(*args, **kwargs).arguments, **filled)
 
-    # Agno and Pydantic read both of these to build the schema.
-    run.__annotations__ = {name: hint for name, hint in func.__annotations__.items() if name not in filled}
+    def annotate(form: Format) -> dict[str, Any]:
+        return {name: hint for name, hint in get_annotations(func, format=form).items() if name not in filled}
+
+    functools.update_wrapper(run, func)
+    # Agno and Pydantic read both of these to build the schema. Set __annotate__, not __annotations__:
+    # functools.wraps copies only __annotate__, so the wrappers around this one would have no types.
+    run.__annotate__ = annotate
     run.__dict__["__signature__"] = visible
     return replace(definition, func=run)
 
