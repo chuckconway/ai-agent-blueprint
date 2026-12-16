@@ -50,7 +50,7 @@ Four PRs, each usable on its own.
 
 - The server owns it. The client sends a conversation ID and one message, never past messages, so it can't forge them. With no ID, the server creates a conversation and sends its ID as the first event.
 - The model sees the last 41 to 60 messages (see 4) as text, starting from a user message. Partial replies are included and empty ones are skipped.
-- Past tool calls are not replayed. The model can call a tool again if it needs the details.
+- The model sees which tools each past reply called and how they ended, but not their arguments or results. It can call a tool again if it needs the details. (Originally nothing was replayed, and a real model then told users it had guessed.)
 
 **Interceptors**
 
