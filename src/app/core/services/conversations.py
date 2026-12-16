@@ -33,7 +33,10 @@ HISTORY_BLOCK = 20
 
 LIST_LIMIT = 100
 
-ACTION_NOTE = "[Added by the app, not written by the user] Current state of an action you asked to run: "
+APP_NOTE = "[Added by the app, not written by the user] "
+ACTION_NOTE = APP_NOTE + "Current state of an action you asked to run: "
+# Without this, the model sees an answer with no lookup behind it and tells the user it guessed.
+TOOLS_NOTE = APP_NOTE + "Tools you called to answer the user's last message. Their results are no longer shown: "
 
 
 @dataclass(frozen=True)
@@ -147,7 +150,7 @@ def _first_visible(newest: int) -> int:
 
 
 def _to_history(messages: list[Message]) -> list[dict[str, str]]:
-    """Convert messages to what the model sees, each followed by its actions and their outcomes.
+    """Convert messages to what the model sees, each followed by its tool calls, actions, and outcomes.
 
     Providers reject empty messages and a conversation that opens with a reply.
     """
@@ -155,6 +158,9 @@ def _to_history(messages: list[Message]) -> list[dict[str, str]]:
     for message in messages:
         if message.content:
             history.append({"role": str(message.role), "content": message.content})
+        if message.tool_calls:
+            calls = [{"tool": call["name"], "status": call["status"]} for call in message.tool_calls]
+            history.append({"role": "user", "content": TOOLS_NOTE + json.dumps(calls)})
         history += [{"role": "user", "content": ACTION_NOTE + _summarize(action)} for action in message.actions]
     while history and history[0]["role"] != MessageRole.USER:
         history.pop(0)

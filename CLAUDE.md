@@ -125,6 +125,7 @@ Providers cache a request from its start, in the order tools, system prompt, mes
 - **A turn is two transactions with the model call between them**: `start_turn`, then `finish_turn`. Never hold a database session while the model runs.
 - **Check the request before streaming starts.** An error raised inside a stream can't change the HTTP status, so anything that should be a 404 or 409 belongs in `start_turn`.
 - **The client never sends history**, only a conversation ID and one message.
+- **History tells the model which tools it called**, in a note from the app. Without it, the model tells the user it guessed ([lesson](docs/lessons-learned/model-denied-its-own-tool-calls.md)).
 
 ## Background Jobs
 
