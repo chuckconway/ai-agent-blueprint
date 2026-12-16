@@ -43,7 +43,7 @@ An AI agent web application that provides conversational AI with tool-use capabi
 
 ```
 Push to dev  -> CI checks -> build image -> push as dev-latest
-Push to main -> retag dev-latest as latest
+Push to main -> find the dev image built from the same code -> tag it as latest
 ```
 
 CI only publishes images. Deploying them is up to you: see `k8s/README.md`, or add a step for your platform.
