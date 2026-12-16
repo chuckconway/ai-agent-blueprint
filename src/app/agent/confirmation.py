@@ -81,7 +81,7 @@ async def _run(action: PendingAction, user_id: UserId) -> tuple[ActionStatus, st
             return ActionStatus.DONE, await run_tool(tool, **arguments)
     except DomainError as exc:
         return ActionStatus.FAILED, exc.message
-    except (ToolCrashedError, TimeoutError):
+    except ToolCrashedError, TimeoutError:
         # A timeout or lost connection doesn't prove that nothing happened.
         return ActionStatus.UNKNOWN, NO_CLEAR_RESULT
 

@@ -13,7 +13,7 @@ class AsyncUnitOfWork:
     def __init__(self) -> None:
         self.session: AsyncSession  # set in __aenter__
 
-    async def __aenter__(self) -> "AsyncUnitOfWork":
+    async def __aenter__(self) -> AsyncUnitOfWork:
         """Open a new session and begin a transaction."""
         factory = get_session_factory()
         self.session = factory()
