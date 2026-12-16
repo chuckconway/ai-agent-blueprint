@@ -99,7 +99,7 @@ If you're using [Claude Code](https://claude.ai/code) as your AI coding assistan
 claude plugins install superpowers@claude-plugins-official
 ```
 
-This is optional but recommended if you're using Claude Code for development.
+This is optional. AI models have improved to the point where it's unclear whether Superpowers is still beneficial, so start without it and add it only if you see your assistant keep skipping steps it enforces, such as testing first.
 
 </details>
 
