@@ -226,7 +226,7 @@ When writing tests:
 | [local-development](.claude/skills/local-development/SKILL.md) | Run the app, or find out why it won't start |
 | [database-operations](.claude/skills/database-operations/SKILL.md) | Look at data, or work with migrations |
 
-The [Superpowers](https://github.com/obra/superpowers) plugin adds general workflows such as test-driven development and debugging:
+The [Superpowers](https://github.com/obra/superpowers) plugin adds general workflows such as test-driven development and debugging. It's optional, and with current models it's unclear whether it still helps:
 
 ```bash
 claude plugins install superpowers@claude-plugins-official
