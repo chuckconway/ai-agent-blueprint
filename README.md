@@ -21,7 +21,7 @@ If you want to understand what's happening under the hood, or if your AI assista
 
 ### What You'll Need to Install
 
-Before you begin, you'll need a few tools on your computer. If any of these are new to you, don't worry — each link below has step-by-step installation guides for Windows, Mac, and Linux.
+To run the app, you only need Git and Docker. Node.js, Python, and uv are for changing the code and running its checks, so your AI assistant will want them too. If any of these are new to you, don't worry — each link below has step-by-step installation guides for Windows, Mac, and Linux.
 
 | Tool | What It Is | Where to Get It |
 |------|-----------|----------------|
@@ -89,6 +89,8 @@ You'll see a login page. Enter:
 
 You're in. You'll see a chat interface. Type a message and your AI agent will respond.
 
+To see what it can do, start a second chat and ask it to delete the first one. It finds the conversation, then shows a card and waits for you to click **Confirm**.
+
 ### Installing the Superpowers Plugin (Optional)
 
 If you're using [Claude Code](https://claude.ai/code) as your AI coding assistant, the [Superpowers](https://github.com/obra/superpowers) plugin gives your assistant structured workflows for brainstorming, debugging, testing, and code review. To install it, run this in your terminal:
@@ -120,8 +122,12 @@ This isn't a skill problem — it's a structure problem. Without the right found
 Most AI demos stop at chat. Real AI applications need agents that can **take actions** — look up data, call APIs, run calculations, interact with your business logic. This blueprint includes:
 
 - **Tool system**: Teach your agent new capabilities by writing a Python function and adding a decorator. That's it.
-- **Streaming responses**: Users see the AI thinking and responding in real-time, not staring at a loading spinner.
-- **Provider flexibility**: Start with Claude, switch to GPT, try Gemini — change your settings, not your code.
+- **Your approval before anything permanent**: Mark a tool as irreversible, such as deleting data or sending an email, and the agent can only ask. Nothing happens until the user clicks Confirm on a card that shows exactly what will run.
+- **Conversations that are remembered**: Chats are saved, and the agent sees the recent messages when a user comes back to one.
+- **Private by default**: Tools run as the logged-in user, and the AI can't choose someone else.
+- **Streaming responses**: Users see the reply as it's written and which tools are being used, not a loading spinner.
+- **Lower AI costs**: Requests are built so the provider can reuse the earlier part of a conversation instead of charging full price for it again.
+- **Provider flexibility**: Start with Claude, switch to GPT, try Gemini — change your settings, not your code. Claude is the one tested with a live model, so try the others before relying on them.
 - **Interceptor pipeline**: Add logging, content filtering, or usage tracking without touching your agent logic.
 
 ### Quality Guardrails That Run Automatically
@@ -162,6 +168,7 @@ When you're ready to go live:
 - **Docker** packages the API and the background worker into a container. The web interface builds to static files that any web host can serve
 - **Docker Compose** runs everything locally with one command
 - **Kubernetes manifests** are included for when you're ready to deploy to production cloud infrastructure
+- **Safe settings are enforced**: in production, the API refuses to start with the development login or a weak secret. You need to [add a real login](#what-youll-customize) before you go live
 
 ## Who This Is For
 
@@ -178,6 +185,8 @@ The blueprint is opinionated but not rigid. Here's what you'll change as you bui
 
 | What | Where | Example |
 |------|-------|---------|
+| Describe your app to your AI assistant | `CLAUDE.md` → Project Description | What you're building and who it's for |
+| Change how the agent behaves | `src/app/agent/prompt.py` | Its role, its tone, what it should and shouldn't do |
 | Add agent capabilities | `src/app/agent/tools/` | "Look up a customer", "Send an email", "Query our database" |
 | Add pages | `ui/src/features/` | Dashboard, settings, admin panel |
 | Add data models | `src/app/core/models/` | Products, orders, documents — whatever your app needs |
@@ -219,7 +228,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed descriptions of each layer a
 | **Task Queue** | Background job processing | SAQ with Redis |
 | **Frontend** | The web interface your users see | React, TypeScript, Tailwind CSS |
 | **Quality** | Automated code checks | Lint, types, tests, architecture, dead code, and dependency audits |
-| **CI/CD** | Automated testing and deployment | GitHub Actions, Docker |
+| **CI** | Tests every change and builds the Docker image. Deploying it is up to you | GitHub Actions, Docker |
 | **Deployment** | Running in production | Docker Compose or Kubernetes |
 
 </details>
