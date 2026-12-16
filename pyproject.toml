@@ -124,7 +124,7 @@ forbidden_modules = ["app.api", "app.agent", "app.worker"]
 name = "Agent independence"
 type = "forbidden"
 source_modules = ["app.agent"]
-forbidden_modules = ["app.api"]
+forbidden_modules = ["app.api", "app.worker"]
 
 [[tool.importlinter.contracts]]
 name = "Worker independence"

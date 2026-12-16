@@ -62,6 +62,7 @@ cp env.example .env
 This creates a settings file called `.env` from the included example. Open `.env` in any text editor (even Notepad works) and fill in:
 
 - **`LLM_PROVIDER`** — which AI to use: `anthropic`, `openai`, or `google`
+- **`LLM_MODEL`** — which of its models to use. The default is a Claude model, so change it if you picked another provider
 - **The matching API key** — `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `GOOGLE_API_KEY`
 
 Everything else has sensible defaults that work out of the box.
@@ -120,7 +121,7 @@ Most AI demos stop at chat. Real AI applications need agents that can **take act
 
 - **Tool system**: Teach your agent new capabilities by writing a Python function and adding a decorator. That's it.
 - **Streaming responses**: Users see the AI thinking and responding in real-time, not staring at a loading spinner.
-- **Provider flexibility**: Start with Claude, switch to GPT, try Gemini — change one setting, not your codebase.
+- **Provider flexibility**: Start with Claude, switch to GPT, try Gemini — change your settings, not your code.
 - **Interceptor pipeline**: Add logging, content filtering, or usage tracking without touching your agent logic.
 
 ### Quality Guardrails That Run Automatically
@@ -158,7 +159,7 @@ Most AI apps need to remember things and do work in the background. Included:
 
 When you're ready to go live:
 
-- **Docker** packages your entire application into a container that runs anywhere
+- **Docker** packages the API and the background worker into a container. The web interface builds to static files that any web host can serve
 - **Docker Compose** runs everything locally with one command
 - **Kubernetes manifests** are included for when you're ready to deploy to production cloud infrastructure
 
@@ -183,7 +184,7 @@ The blueprint is opinionated but not rigid. Here's what you'll change as you bui
 | Add API endpoints | `src/app/api/routes/` | New endpoints for your frontend |
 | Add background jobs | `src/app/worker/tasks/` | Nightly reports, data sync, document processing |
 | Add a real login | `src/app/api/auth/factory.py` | Your own email and password check. Google or Okta also need redirect routes in `src/app/api/routes/auth.py`. Only a development login is included, and the API refuses to use it in production |
-| Switch AI provider | `.env` → `LLM_PROVIDER=openai` | Change with one line, no code changes |
+| Switch AI provider | `.env` → `LLM_PROVIDER`, `LLM_MODEL`, and the API key | Claude to GPT or Gemini, no code changes |
 
 <details>
 <summary><strong>Project Structure</strong> (click to expand)</summary>
@@ -198,7 +199,7 @@ src/app/
 ui/             # React web application
 migrations/     # Database schema changes
 scripts/        # Quality checks and development tools
-skills/         # AI assistant workflow definitions
+.claude/skills/ # AI assistant workflow definitions
 k8s/            # Production deployment manifests
 docs/           # Architecture docs, lessons learned
 ```
