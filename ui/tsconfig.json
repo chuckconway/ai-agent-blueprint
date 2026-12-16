@@ -15,7 +15,6 @@
     "jsx": "react-jsx",
     "noEmit": true,
     "isolatedModules": true,
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
       "@features/*": ["./src/features/*"],
